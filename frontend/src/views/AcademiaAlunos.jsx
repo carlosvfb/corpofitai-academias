@@ -16,6 +16,7 @@ export function studentFormPayload(form) {
 export function nextStatuses(status) {
   if (status === 'CANCELLED') return []
   if (status === 'SUSPENDED') return [['ACTIVE', 'Reativar'], ['CANCELLED', 'Cancelar']]
+  if (status === 'ENROLLED') return [['ACTIVE', 'Ativar'], ['CANCELLED', 'Cancelar']]
   return [['SUSPENDED', 'Suspender'], ['CANCELLED', 'Cancelar']]
 }
 

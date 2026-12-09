@@ -10,7 +10,7 @@ describe('studentFormPayload', () => {
 
 describe('nextStatuses', () => {
   it('offers suspend and cancel for an active student, reactivate for a suspended one', () => {
-    expect(nextStatuses('ENROLLED').map(x => x[0])).toEqual(['SUSPENDED', 'CANCELLED'])
+    expect(nextStatuses('ENROLLED').map(x => x[0])).toEqual(['ACTIVE', 'CANCELLED'])
     expect(nextStatuses('SUSPENDED').map(x => x[0])).toEqual(['ACTIVE', 'CANCELLED'])
   })
   it('offers nothing for a cancelled student', () => {
