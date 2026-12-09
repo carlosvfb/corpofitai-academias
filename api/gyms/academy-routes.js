@@ -1,0 +1,59 @@
+/* Rotas da área da academia (/api/academia/...): alunos e situação. Quem acessa é admin do
+ * servidor ou a equipe da própria academia (gyms/access.js). Dados em db.gymStudents[gymId]. */
+import crypto from 'node:crypto';
+import { canManageGym } from './access.js';
+import { parseStudent, addStudent, setStatus } from './students.js';
+
+export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
+  const newId = prefix => prefix + crypto.randomBytes(8).toString('hex');
+  const gymFor = req => {
+    const slug = new URL(req.url, 'http://x').searchParams.get('gym') || '';
+    return db().gyms.find(g => g.slug === slug) || null;
+  };
+  const guard = (req, res) => {
+    const user = readSession(req);
+    if (!user) { json(res, 401, { error: 'not signed in' }); return null; }
+    const gym = gymFor(req);
+    if (!gym) { json(res, 404, { error: 'academia não encontrada', code: 'not-found' }); return null; }
+    if (!canManageGym({ user, gym, isAdmin })) { json(res, 403, { error: 'forbidden' }); return null; }
+    return { user, gym };
+  };
+  const bucket = gymId => (db().gymStudents?.[gymId] || []);
+  const store = (gymId, students) => {
+    db().gymStudents = { ...(db().gymStudents || {}), [gymId]: students };
+    saveDb();
+  };
+
+  return {
+    'GET /api/academia/alunos': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      json(res, 200, { students: bucket(ctx.gym.id) });
+    },
+
+    'POST /api/academia/alunos': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      const parsed = parseStudent(await readBody(req) || {});
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      try {
+        const out = addStudent(bucket(ctx.gym.id), parsed.value, { id: newId('a_'), now: now() });
+        store(ctx.gym.id, out.students);
+        audit(req, 'academia.aluno.create', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name}` });
+        json(res, 200, { ok: true, student: out.student });
+      } catch (err) { json(res, 400, { error: err.message, code: err.code }); }
+    },
+
+    'POST /api/academia/alunos/status': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      try {
+        const out = setStatus(bucket(ctx.gym.id), String(body.id || ''), String(body.status || ''), { now: now() });
+        store(ctx.gym.id, out.students);
+        audit(req, 'academia.aluno.status', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name} → ${out.student.status}` });
+        json(res, 200, { ok: true, student: out.student });
+      } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
+    }
+  };
+}

@@ -50,6 +50,7 @@ import { wrappedPushYear, wrappedSummary, wrappedPushOwed, wrappedPush } from '.
 import { createOrgStore } from './trainers/org-store.js';
 import { trainerRoutes } from './trainers/routes.js';
 import { gymRoutes } from './gyms/routes.js';
+import { academyRoutes } from './gyms/academy-routes.js';
 import { seedDemoGym } from './gyms/registry.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { createNotify } from './trainers/notify.js';
@@ -200,6 +201,7 @@ db.subs = db.subs || [];
 db.invites = db.invites || [];
 // The super-admin's academies (gyms/registry.js). The demo gym is there from the first boot, fictional.
 db.gyms = seedDemoGym(db.gyms || [], { id: 'g_demo_fit', now: Date.UTC(2026, 11, 9) }).gyms;
+db.gymStudents = db.gymStudents || {};   // alunos de cada academia, por id da academia (gyms/academy-routes.js)
 db.deviceLinks = db.deviceLinks || [];   // unused one-time device links, hashed (device-link.js)
 const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
 // One owner per instance, any number of admins. Admins run the place day to day (users, invites,
@@ -3655,6 +3657,7 @@ const routes = {
   // off the routes answer 404 'trainers-off'.
   ...trainerApi.routes,
   ...gymRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now }),
+  ...academyRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,

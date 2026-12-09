@@ -1,0 +1,27 @@
+/* Quem pode mexer na área de uma academia. Admins do servidor podem tudo; a equipe da academia
+ * (gerente e recepção) só mexe na própria academia. Função pura, sem I/O. */
+
+export const ROLES = ['manager', 'reception'];
+const WRITE = new Set(['manager', 'reception']);
+
+export function staffRole(gym, userId) {
+  const row = (gym?.staff || []).find(s => s.userId === userId);
+  return row ? row.role : null;
+}
+
+// `user` vem de readSession; `isAdmin` é o mesmo teste do servidor.
+export function canManageGym({ user, gym, isAdmin }) {
+  if (!user || !gym) return false;
+  if (isAdmin(user)) return true;
+  return WRITE.has(staffRole(gym, user.id));
+}
+
+export function addStaff(gym, userId, role) {
+  if (!ROLES.includes(role)) { const err = new Error('função inválida'); err.code = 'role'; throw err; }
+  const rest = (gym.staff || []).filter(s => s.userId !== userId);
+  return { ...gym, staff: [...rest, { userId, role }] };
+}
+
+export function removeStaff(gym, userId) {
+  return { ...gym, staff: (gym.staff || []).filter(s => s.userId !== userId) };
+}
