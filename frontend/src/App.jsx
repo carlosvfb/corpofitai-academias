@@ -100,6 +100,7 @@ const AcademiaAlunos = lazyView(() => import('./views/AcademiaAlunos.jsx'))
 const AcademiaMensalidades = lazyView(() => import('./views/AcademiaMensalidades.jsx'))
 const AcademiaEquipe = lazyView(() => import('./views/AcademiaEquipe.jsx'))
 const AcademiaPlanos = lazyView(() => import('./views/AcademiaPlanos.jsx'))
+const AcademiaEquipamentos = lazyView(() => import('./views/AcademiaEquipamentos.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
@@ -452,6 +453,7 @@ function Shell() {
       <Route path="/academia/:slug/mensalidades" element={user ? <AcademiaMensalidades /> : ready ? <Navigate to="/home" replace /> : null} />
       <Route path="/academia/:slug/equipe" element={user ? <AcademiaEquipe /> : ready ? <Navigate to="/home" replace /> : null} />
       <Route path="/academia/:slug/planos" element={user ? <AcademiaPlanos /> : ready ? <Navigate to="/home" replace /> : null} />
+      <Route path="/academia/:slug/equipamentos" element={user ? <AcademiaEquipamentos /> : ready ? <Navigate to="/home" replace /> : null} />
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
