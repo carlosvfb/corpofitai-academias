@@ -95,13 +95,6 @@ function lazyView(load) {
   }
 }
 const Admin = lazyView(() => import('./views/Admin.jsx'))
-const AdminAcademias = lazyView(() => import('./views/AdminAcademias.jsx'))
-const AcademiaAlunos = lazyView(() => import('./views/AcademiaAlunos.jsx'))
-const AcademiaMensalidades = lazyView(() => import('./views/AcademiaMensalidades.jsx'))
-const AcademiaEquipe = lazyView(() => import('./views/AcademiaEquipe.jsx'))
-const AcademiaPlanos = lazyView(() => import('./views/AcademiaPlanos.jsx'))
-const AcademiaEquipamentos = lazyView(() => import('./views/AcademiaEquipamentos.jsx'))
-const AcademiaCatraca = lazyView(() => import('./views/AcademiaCatraca.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
@@ -449,13 +442,6 @@ function Shell() {
       {/* Until boot has asked /api/me, the cached user may be from before an admin grant (or there is
           none yet): a reload on /admin waits for the answer instead of bouncing to Home. */}
       <Route path="/admin" element={user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/admin/academias" element={user?.admin ? <AdminAcademias /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug" element={user ? <AcademiaAlunos /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug/mensalidades" element={user ? <AcademiaMensalidades /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug/equipe" element={user ? <AcademiaEquipe /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug/planos" element={user ? <AcademiaPlanos /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug/equipamentos" element={user ? <AcademiaEquipamentos /> : ready ? <Navigate to="/home" replace /> : null} />
-      <Route path="/academia/:slug/catraca" element={user ? <AcademiaCatraca /> : ready ? <Navigate to="/home" replace /> : null} />
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
