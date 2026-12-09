@@ -55,6 +55,7 @@ import { paymentRoutes } from './gyms/payment-routes.js';
 import { staffRoutes } from './gyms/staff-routes.js';
 import { planRoutes } from './gyms/plan-routes.js';
 import { equipmentRoutes } from './gyms/equipment-routes.js';
+import { turnstileRoutes } from './gyms/turnstile-routes.js';
 import { seedDemoGym } from './gyms/registry.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { createNotify } from './trainers/notify.js';
@@ -3667,6 +3668,7 @@ const routes = {
   ...staffRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb }),
   ...planRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
+  ...turnstileRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
