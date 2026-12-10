@@ -5,6 +5,7 @@
 // on a card (the licence keeps those inside the app, NOTICE.md).
 
 import { inkIn } from './accent.js'
+import { appBrand, appName } from './app-brand.js'
 
 // 9:16 for Stories and Reels, 1:1 for a feed or a chat.
 export const FORMATS = { story: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } }
@@ -112,11 +113,63 @@ export function brandNeedsBadge(bg) {
 // `badge`: the lockup on its dark badge whatever the paper, for a card that has no paper of its
 // own: a photo behind it, or a see-through PNG laid over one later (TestFlight 11-08: the logo
 // on a photo read as see-through). The badge is solid BRAND.ink, never a tint.
+// A gym's app (lib/app-brand.js): its logo (once loaded, served with CORS so the canvas stays
+// exportable) or its initial on its colour, then its name, in place of the openGym lockup and site.
+let logoImg = null
+let logoSrc = ''
+export function preloadBrandLogo(url) {
+  if (!url || url === logoSrc || typeof Image === 'undefined') return
+  logoSrc = url
+  logoImg = null
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  img.onload = () => { if (logoSrc === url) logoImg = img }
+  img.src = url
+}
+
+function drawGymBrand(ctx, { x, y, colors, family, size, badge }) {
+  const b = appBrand()
+  const name = appName()
+  const markH = size * 1.07
+  const gap = size * 0.3
+  ctx.direction = 'ltr'
+  ctx.textAlign = 'left'
+  ctx.font = `700 ${size}px ${family}`
+  const lockW = markH + gap + ctx.measureText(name).width
+  let lx = x
+  if (badge) {
+    const padX = size * 0.5, padY = size * 0.28
+    ctx.fillStyle = BRAND.ink
+    roundRect(ctx, x, y - size * 0.36 - markH / 2 - padY, lockW + padX * 2, markH + padY * 2, (markH + padY * 2) / 2)
+    ctx.fill()
+    lx = x + padX
+  }
+  const top = y - size * 0.36 - markH / 2
+  if (logoImg && logoSrc === b.logoUrl && logoImg.naturalWidth) {
+    const k = Math.min(markH / logoImg.naturalWidth, markH / logoImg.naturalHeight)
+    const w = logoImg.naturalWidth * k, h = logoImg.naturalHeight * k
+    ctx.drawImage(logoImg, lx + (markH - w) / 2, top + (markH - h) / 2, w, h)
+  } else {
+    ctx.fillStyle = b.brand?.primary || BRAND.green
+    roundRect(ctx, lx, top, markH, markH, markH * 0.22)
+    ctx.fill()
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.font = `800 ${Math.round(markH * 0.6)}px ${family}`
+    ctx.fillText(name.trim().charAt(0).toUpperCase(), lx + markH / 2, top + markH * 0.72)
+    ctx.textAlign = 'left'
+    ctx.font = `700 ${size}px ${family}`
+  }
+  ctx.fillStyle = badge || !colors.light ? BRAND.light : BRAND.dark
+  ctx.fillText(name, lx + markH + gap, y)
+}
+
 export function drawBrand(ctx, { x, y, width, colors, family, size = 40, badge: forceBadge = false }) {
   // Proportions of assets/logo/opengym-logo-dark.svg: the mark 1.07× the type, a gap of 0.2×.
   const markH = size * 1.07
   const gap = size * 0.2
   const badge = forceBadge || !colors.bg || brandNeedsBadge(colors.bg)
+  if (appBrand()) return drawGymBrand(ctx, { x, y, colors, family, size, badge })
   const onDark = badge || !colors.light
   ctx.direction = 'ltr'
   ctx.textAlign = 'left'

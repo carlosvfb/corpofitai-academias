@@ -72,3 +72,17 @@ describe('gymAccentFor', () => {
     expect(gymAccentFor({ accent: 'brand' }, { ...BRAND, brand: { primary: 'red' } })).toBe(null)
   })
 })
+
+describe('gym app version, AI and default colour', () => {
+  it('a profile still on the default green gets the gym colour', () => {
+    expect(gymAccentFor({ accent: 'lime' }, BRAND)).toBe('#0ea5e9')
+  })
+
+  it('keeps the version the super-admin published and whether the gym includes the AI', () => {
+    const s = memory()
+    s.setItem(BRAND_KEY, JSON.stringify({ ...BRAND, version: '1.2.0', ai: true }))
+    expect(readStoredBrand(s)).toMatchObject({ version: '1.2.0', ai: true })
+    s.setItem(BRAND_KEY, JSON.stringify({ ...BRAND, ai: 'yes' }))
+    expect(readStoredBrand(s)).toMatchObject({ version: '', ai: false })
+  })
+})

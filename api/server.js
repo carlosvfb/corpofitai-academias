@@ -59,6 +59,7 @@ import { equipmentRoutes } from './gyms/equipment-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
 import { myGymsRoutes } from './gyms/my-gyms.js';
 import { brandRoutes } from './gyms/brand.js';
+import { aiAllowed, coachBootstrap, gateCoachRoutes } from './gyms/ai.js';
 import { seedDemoGym } from './gyms/registry.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
 import { createNotify } from './trainers/notify.js';
@@ -231,6 +232,9 @@ function freshDb() {
 // the plain object it always was everywhere else.
 const db = perRequest('db', freshDb);
 const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
+// A IA das academias (gyms/ai.js): quem pode usar, e ligar o Coach na chave da plataforma.
+const gymAiAllowed = user => aiAllowed({ db, user, isAdmin });
+const gymAiBootstrap = () => { try { coachBootstrap({ cfgStore: coachConfig }); } catch (e) { console.error("gym ai bootstrap", e); } };
 // One owner per instance, any number of admins. Admins run the place day to day (users, invites,
 // the Coach); the owner is the one admin the others cannot act on: only the owner appoints or
 // removes admins, deletes an admin's account, hands the role on, or clears the activity log.
@@ -2720,7 +2724,7 @@ const routes = {
       // Public like the two flags above: the caps are not a secret, and the absence of the
       // block is how the app knows this server does not take photos and videos at all.
       ...(MEDIA_ON ? { media: mediaConfig(MEDIA_LIMITS) } : {}),
-      ...(readSession(req) ? { coach: coachConfig.publicConfig() } : {}),
+      ...(readSession(req) ? { coach: gymAiAllowed(readSession(req)) ? (gymAiBootstrap(), coachConfig.publicConfig()) : null } : {}),
       // The community library: only to a session and only with LIBRARY=on.
       ...(LIBRARY.on && readSession(req) ? { shared: publicLibraryConfig(LIBRARY, currentConsent('library')) } : {}),
       // Which integrations this server offers (only to a session, like the Coach block). Absent
@@ -3747,6 +3751,7 @@ const routes = {
     const secret = process.env.CRON_SECRET;
     if (!secret || (req.headers.authorization || '') !== 'Bearer ' + secret) return json(res, 401, { error: 'unauthorized' });
     reminderTick();
+    gymAiBootstrap();
     cadenceOnce(cadenceDeps);
     if (AUDIT_ON) compactAudit();
     // Pushes sent by the tick are finished before the answer (and before the data is written back).
@@ -3759,7 +3764,8 @@ const routes = {
   // Routes live in coach/routes.js and are handed the helpers above rather than importing
   // them: they are closures over db and SECRET, and passing them in keeps that module free of
   // a cycle. Every one of them is inert while the feature is unconfigured.
-  ...coachRoutes({ json, readBody, readSession, requireAdmin }),
+  // CorpoFit: a IA é da plataforma (chave AI_*) e só para quem é de uma academia com IA (gyms/ai.js).
+  ...gateCoachRoutes(coachRoutes({ json, readBody, readSession, requireAdmin }), { json, readSession, allowed: gymAiAllowed, bootstrap: gymAiBootstrap }),
 
   /* ---------- integrations ---------- */
   // integrations/routes.js, handed the same helpers. With INTEGRATIONS unset they answer an empty
@@ -3813,7 +3819,7 @@ coachJobs.setProposalHook((uid, pending) => {
     tag: 'coach-proposal', url: '#/coach'
   });
 });
-const cadenceDeps = { users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent };
+const cadenceDeps = { users: () => db.users.filter(u => !u.disabled && gymAiAllowed(u)), userNow, skip: uid => !stateSummary(uid)?.consent };
 if (SERVERLESS) {
   coachJobs.setBackgroundHook(p => detach(p));
   coachJobs.setPersistSetup(() => perRequestSetup());

@@ -41,6 +41,8 @@ export function parseGym(input, { current = null } = {}) {
         accent: color(input.brand?.accent, current?.brand?.accent || DEFAULT_BRAND.accent)
       },
       status,
+      // A academia paga pela IA (gyms/ai.js): seus alunos e a equipe usam o Coach com a chave da plataforma.
+      aiEnabled: input.aiEnabled === undefined ? !!current?.aiEnabled : input.aiEnabled === true,
       demo: current ? !!current.demo : !!input.demo
     }
   };

@@ -25,7 +25,11 @@ export function publicBrand(gym) {
     appName: appNameOf(gym),
     appId: appIdFor(gym.slug),
     logoUrl: gym.logoUrl || '',
-    brand: { primary: gym.brand?.primary, accent: gym.brand?.accent }
+    brand: { primary: gym.brand?.primary, accent: gym.brand?.accent },
+    // A versão do app que o super-admin publicou (o APK da academia); vazio = sem APK ainda.
+    version: gym.apk?.version || '',
+    // Se a academia inclui a IA: o app mostra o Coach só quando é verdade.
+    ai: !!gym.aiEnabled
   };
 }
 

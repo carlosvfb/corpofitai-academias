@@ -37,6 +37,9 @@ function cleanBrand(v) {
       primary: HEX.test(v.brand?.primary) ? v.brand.primary : '',
       accent: HEX.test(v.brand?.accent) ? v.brand.accent : '',
     },
+    // The app version the super-admin published, and whether the gym includes the AI Coach.
+    version: text(v.version, 32),
+    ai: v.ai === true,
   }
 }
 
@@ -78,5 +81,6 @@ export function gymAccentFor(S, brand) {
   const primary = brand?.brand?.primary
   if (!primary || !HEX.test(primary)) return null
   const picked = S?.accent
-  return picked === undefined || picked === 'brand' ? primary : null
+  // 'lime' is the profile default (accent.js DEFAULT_ACCENT): a student who never picked a colour gets the gym's.
+  return picked === undefined || picked === 'brand' || picked === 'lime' ? primary : null
 }

@@ -67,6 +67,7 @@ import { setRestAccent } from '../lib/rest-alert.js'
 import { CUSTOM, accentKey, adjustedIn, applyAccent, cleanHex, inkOn, isGrey } from '../lib/accent.js'
 import { layoutSheet } from '../components/PageLayout.jsx'
 import { checkForUpdate, downloadAndInstall, fetchChecksum, forgetDownloadedUpdate, RELEASES_PAGE } from '../lib/update.js'
+import { appBrand, appName, appVersion, hasGymBrand } from '../lib/app-brand.js'
 import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { APP_ICON_VARIANTS } from '../lib/app-icon-variants.js'
 import { hasPrize } from '../lib/prizes.js'
@@ -280,7 +281,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       setAndroid(ok)
       setIos(!ok)
       const channel = ok ? await getChannel() : null
-      const own = channel === 'sideload'
+      // A gym's APK never installs openGym's releases: its updates come from the gym's own APK.
+      const own = channel === 'sideload' && !hasGymBrand()
       setSelfUpdate(own)
       setPlay(channel === 'play')
       setFdroid(channel === 'fdroid' || channel === 'offline')
@@ -518,7 +520,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
     integrations: () => '',
-    about: () => 'v' + __APP_VERSION__,
+    about: () => 'v' + appVersion(__APP_VERSION__),
     watch: () => '',
     wear: () => '',
     garmin: () => '',
@@ -1323,7 +1325,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       <Section footer={MOBILE ? (selfUpdate ? t('Releases are checked on GitHub. The download is verified against its checksum before the installer opens.') : offline ? t('openGym Offline never checks for updates, it can’t. New versions come from wherever you got this one.') : fdroid ? t('F-Droid installs the updates for this build.') : null) : t('The web app updates together with your server. The Android app installs its own updates from here.')}>
         {/* The sideloaded APK comes in three kinds that differ only in the animations built in
             (lib/apk-variant.js): which one this is, so nobody has to guess from the file size. */}
-        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + __APP_VERSION__}
+        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + appVersion(__APP_VERSION__)}
           subtitle={MOBILE && selfUpdate ? t('{0} APK, animations at {1} px', VARIANT_NAMES[APK_VARIANT], BUILTIN_PX) : offline ? t('openGym Offline, no internet permission') : undefined} />
         {MOBILE
           ? selfUpdate && <Row icon="download" iconTint="var(--green)"
@@ -1331,24 +1333,24 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               subtitle={checking ? t('Checking…') : t('You have v{0}', __APP_VERSION__)}
               accessory="chevron"
               onClick={() => (updateInfo?.hasUpdate ? onUpdateRowClick() : checkNow())} />
-          : <Row icon="download" iconTint="var(--green)" title={t('Get the Android app')}
+          : !hasGymBrand() && <Row icon="download" iconTint="var(--green)" title={t('Get the Android app')}
               subtitle={t('Download the APK from opengym.ch')} accessory="chevron"
               onClick={() => window.open('https://opengym.ch/#download', '_blank', 'noopener')} />}
       </Section>
       {/* The notes the app showed once after this update (components/WhatsNew.jsx), to read again. */}
-      <Section>
+      {!hasGymBrand() && <Section>
         <Row icon="sparkles" iconTint="var(--orange)" title={t('What’s new in this version')} accessory="chevron"
           onClick={() => openWhatsNew()} />
-      </Section>
+      </Section>}
       {/* Report a problem (#1482): GitHub's bug form with the version and the device filled in
           (lib/bug-report.js). Only a link: the app sends nothing, and nothing from the profile. */}
-      <Section footer={t('Opens the bug form on GitHub with your app version and device filled in. The app sends nothing itself.')}>
+      {!hasGymBrand() && <Section footer={t('Opens the bug form on GitHub with your app version and device filled in. The app sends nothing itself.')}>
         <Row icon="flag" iconTint="var(--red)" title={t('Report a problem')} accessory="chevron"
           onClick={() => window.open(bugReportUrl({
             version: __APP_VERSION__ + (MOBILE ? (ios ? ' (iPhone app)' : play ? ' (Google Play)' : fdroid ? ' (F-Droid)' : selfUpdate ? ' (APK)' : ' (Android app)') : ' (web app)'),
             environment: environmentOf(typeof navigator !== 'undefined' ? navigator.userAgent : '', { app: MOBILE }),
           }), '_blank', 'noopener')} />
-      </Section>
+      </Section>}
       {/* The F-Droid build has no Wear OS link (it would need Google Play services, which F-Droid
           leaves out): said here rather than having a watch that silently never connects. */}
       {fdroid && <Section footer={t('Wear OS watches talk to the phone through Google Play services, which F-Droid apps leave out. The APK from opengym.ch and the Google Play app have the watch link.')}>
@@ -1402,7 +1404,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           build there is no address bar and no about box, so without this there is no way to tell
           which build you are running, or whether an update actually installed. */}
       <div className="dim small sp-version">
-        openGym v{__APP_VERSION__} · {t('free & open source (AGPL v3)')}<br />
+        {hasGymBrand()
+          // A gym's app: its name and version; the AGPL notice stays, untranslated so it keeps the openGym name.
+          ? <>{appName()} v{appVersion(__APP_VERSION__)}<br />Feito com o openGym, software livre (AGPL v3)<br /></>
+          : <>openGym v{__APP_VERSION__} · {t('free & open source (AGPL v3)')}<br /></>}
         <a href="https://github.com/DuarteSantos8/openGym" target="_blank" rel="noopener"><span>{t('Source code')}</span></a><br />
         {/* Attribution the media licence asks for word for word (agreement §8c), so it is not translated.
             The spans keep each link's words above its neighbours' 44 px tap targets (index.css).
@@ -1576,7 +1581,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
             accessory="chevron" onClick={() => nav('/assistants')} className="sp-root-row" />}
         </Section>
       ))}
-      <div className="dim small sp-version">openGym v{__APP_VERSION__}</div>
+      <div className="dim small sp-version">{appName()} v{appVersion(__APP_VERSION__)}</div>
     </>}
   </div>
 }
@@ -1917,9 +1922,18 @@ function seasonWithIcon(S) {
   return prize && !hasPrize(S, prize) ? null : th
 }
 
+// A gym's app: the first swatch is the gym's colour under the gym's name, and Classic green (the
+// default every profile starts on, which lib/gym-brand.js gymAccentFor reads as the gym's colour) goes.
+const gymPrimary = () => appBrand()?.brand?.primary || ''
+const gymKey = k => (gymPrimary() && k === 'lime' ? 'brand' : k)
+const swatchEntries = () => (gymPrimary()
+  ? Object.entries(ACCENTS).filter(([k]) => k !== 'lime').map(([k, c]) => [k, k === 'brand' ? gymPrimary() : c])
+  : Object.entries(ACCENTS))
+const swatchName = k => (k === 'brand' && gymPrimary() ? appName() : t(ACCENT_NAMES[k] || k))
+
 function accentLabel(S) {
-  const k = accentKey(S)
-  return k === CUSTOM ? t('Your own color') : t(ACCENT_NAMES[k] || 'Green')
+  const k = gymKey(accentKey(S))
+  return k === CUSTOM ? t('Your own color') : k === 'brand' && gymPrimary() ? appName() : t(ACCENT_NAMES[k] || 'Green')
 }
 
 /**
@@ -1990,9 +2004,9 @@ function AccentSwatches({ S, update }) {
   ].filter(Boolean) : []
   return <>
     <div className="swatches" style={{ flexBasis: '100%', paddingInlineStart: 41 }}>
-      {Object.entries(ACCENTS).map(([k, c]) => (
-        <button key={k} className={'swatch' + (key === k ? ' on' : '')}
-          style={{ background: c }} onClick={() => pickPreset(k)} aria-label={t(ACCENT_NAMES[k] || k)} />
+      {swatchEntries().map(([k, c]) => (
+        <button key={k} className={'swatch' + (gymKey(key) === k ? ' on' : '')}
+          style={{ background: c }} onClick={() => pickPreset(k)} aria-label={swatchName(k)} />
       ))}
       {!hasInput
         ? <button className="swatch swatch-own" style={{ background: own }} onClick={() => pickOwn(own)} aria-label={ownLabel} />

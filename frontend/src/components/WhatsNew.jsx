@@ -5,6 +5,7 @@ import { t } from '../lib/i18n.js'
 import { notesFor, latestNoted, takeWhatsNew, takeUpdateNudge } from '../lib/whats-new.js'
 import { MOBILE } from '../lib/mobile.js'
 import { DEMO } from '../lib/demo.js'
+import { hasGymBrand } from '../lib/app-brand.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 
@@ -40,7 +41,8 @@ let looked = false
 export async function lookOnStart(S, goAbout) {
   if (looked || DEMO) return
   looked = true
-  if (S?.active) return
+  // A gym's app: its versions come from the gym (super-admin), not from openGym's release notes and APKs.
+  if (S?.active || hasGymBrand()) return
   if (takeWhatsNew(S, __APP_VERSION__)) { openWhatsNew(); return }
   if (!MOBILE) return
   try {

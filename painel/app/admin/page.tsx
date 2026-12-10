@@ -8,9 +8,10 @@ import { GYM_STATUS } from '@/lib/labels.ts'
 import type { ApkRecord } from '@/lib/apk.ts'
 import ApkCell from '@/components/ApkCell.tsx'
 import BrandCell from '@/components/BrandCell.tsx'
+import AiCell from '@/components/AiCell.tsx'
 
 type Gym = {
-  id: string; slug: string; name: string; appName?: string; logoUrl?: string; city: string; contact: string; status: string; demo?: boolean
+  id: string; slug: string; name: string; appName?: string; logoUrl?: string; aiEnabled?: boolean; city: string; contact: string; status: string; demo?: boolean
   brand: { primary: string; accent: string }; apk?: ApkRecord | null
 }
 
@@ -87,6 +88,11 @@ export default function AdminAcademias() {
                 </div>
                 <BrandCell
                   key={`brand-${g.id}-${g.logoUrl || ""}`} gym={g}
+                  onChange={msg => { setError(""); setNotice(msg); load() }}
+                  onError={msg => { setNotice(""); setError(msg) }}
+                />
+                <AiCell
+                  gym={g}
                   onChange={msg => { setError(""); setNotice(msg); load() }}
                   onError={msg => { setNotice(""); setError(msg) }}
                 />

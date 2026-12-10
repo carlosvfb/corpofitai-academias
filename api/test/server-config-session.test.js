@@ -46,7 +46,8 @@ async function startServer(t, env = {}) {
 }
 
 test('GET /api/config: the login flags are public, the Coach block needs a session', async t => {
-  const h = await startServer(t);
+  // CorpoFit: the Coach is for the server admin and gyms with AI (gyms/ai.js); this profile is the admin.
+  const h = await startServer(t, { ADMIN_UIDS: UID });
   const config = headers => fetch(`${h.api}/api/config`, headers ? { headers } : undefined).then(r => r.json());
 
   // Nobody signed in — what the login screen and boot() actually read, and nothing else.
@@ -67,6 +68,12 @@ test('GET /api/config: the login flags are public, the Coach block needs a sessi
   // A signature that does not verify is a stranger, not a session.
   const forged = await config({ Cookie: 'gymsid=u_cfg_1:99999999999999:0.notarealmac' });
   assert.deepEqual(forged, { invite_only: true, allow_guest: false, signed_in: false });
+});
+
+test('CorpoFit: a profile from no gym with AI gets no Coach block, even with the Coach on', async t => {
+  const h = await startServer(t);
+  const r = await fetch(h.api + '/api/config', { headers: { Cookie: 'gymsid=' + mint(UID) } }).then(r => r.json());
+  assert.equal(r.coach, null);
 });
 
 /* The console of every guest start showed "GET /api/me 401": the session cookie is HttpOnly, so

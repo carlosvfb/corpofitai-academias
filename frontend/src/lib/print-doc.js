@@ -25,6 +25,7 @@
 // renders the PDF.
 import { t, getLang, RTL_LANGS, dateLocale } from './i18n-core.js'
 import { MOBILE, printHtml } from './mobile.js'
+import { appBrand, appName } from './app-brand.js'
 
 export const esc = str => String(str == null ? '' : str)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -140,6 +141,17 @@ export const PRINT_CSS = `
  *  - `credit`  a line printed under the closing line: the media licence's attribution when the
  *              page carries catalogue pictures (lib/print-pictures.js MEDIA_CREDIT)
  */
+// A gym's app (lib/app-brand.js) prints the gym's logo and name where openGym's go, and its name
+// in the page margin instead of opengym.ch.
+const cssString = v => '"' + String(v).replace(/["\\]/g, m => '\\' + m).replace(/[\n\r]/g, ' ') + '"'
+function mastBrand() {
+  const b = appBrand()
+  if (!b) return `<div class="brand">${LOGO_SVG}<span>open<span class="g">Gym</span></span></div>`
+  const logo = b.logoUrl ? `<img src="${esc(b.logoUrl)}" alt="" style="height:1.9em;width:auto;max-width:5em;border-radius:3px;margin-inline-end:.35em">` : ''
+  return `<div class="brand" style="letter-spacing:0">${logo}<span>${esc(appName())}</span></div>`
+}
+const marginBrand = () => (appBrand() ? `@page { @bottom-left { content: ${cssString(appName())}; } }` : '')
+
 export function printShell({ title, kicker = '', facts = [], owner = '', date, body, css = '', credit = '' }) {
   const lang = getLang()
   const made = paperDate(date || new Date().toISOString().slice(0, 10))
@@ -150,16 +162,17 @@ export function printShell({ title, kicker = '', facts = [], owner = '', date, b
 <title>${esc(title)}</title>
 <style>${PRINT_CSS}
   @page { @bottom-right { content: ${pageNumberContent()}; } }
+  ${marginBrand()}
 ${css}</style></head>
 <body><div class="doc">
   <header class="mast keep">
-    <div class="mast-top"><div class="brand">${LOGO_SVG}<span>open<span class="g">Gym</span></span></div><div class="mast-meta">${meta}</div></div>
+    <div class="mast-top">${mastBrand()}<div class="mast-meta">${meta}</div></div>
     ${kicker ? `<div class="kicker">${esc(kicker)}</div>` : ''}
     <h1>${esc(title)}</h1>
     ${factLine ? `<div class="facts">${factLine}</div>` : ''}
   </header>
   ${body}
-  <div class="end keep">${esc(t('Made with openGym'))} · opengym.ch${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
+  <div class="end keep">${esc(t('Made with openGym'))}${appBrand() ? '' : ' · opengym.ch'}${credit ? `<div class="credit" lang="en" dir="ltr">${esc(credit)}</div>` : ''}</div>
 </div></body></html>`
 }
 
@@ -176,7 +189,7 @@ export function paperFor(locale) {
 export function printOptions() {
   let locale = ''
   try { locale = navigator.language || '' } catch (e) { /* */ }
-  return { paper: paperFor(locale), footer: { left: 'opengym.ch', page: t('Page {0} of {1}') } }
+  return { paper: paperFor(locale), footer: { left: appBrand() ? appName() : 'opengym.ch', page: t('Page {0} of {1}') } }
 }
 
 // The web: a hidden iframe and the browser's own print dialog (→ Save as PDF), so we never
@@ -214,7 +227,7 @@ function printInFrame(html) {
  * suggested PDF file; Android refuses a job without one.
  */
 export function printDocument(html, name) {
-  if (MOBILE) return printHtml(html, name || 'openGym', printOptions()).catch(err => {
+  if (MOBILE) return printHtml(html, name || appName(), printOptions()).catch(err => {
     // A dismissed sheet stays quiet. A phone with no print service at all (#991) says so: the
     // store comes in through a dynamic import, since plain Node tests load this file too.
     if (err?.code !== 'no-service') return
