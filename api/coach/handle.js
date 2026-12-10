@@ -2,7 +2,7 @@
  * reversible, the same across jobs. Keyed on the instance secret so two instances never mint
  * the same handle for the same uid. Node-only — the phone mints its own random handle. */
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../store/fs.js';
 import path from 'node:path';
 
 const DATA = process.env.DATA_DIR || '/data';

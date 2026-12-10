@@ -1,0 +1,20 @@
+# What does NOT go up to Vercel (the API + student app project, at the repository root).
+# The exercise media are licensed (Gym visual) for openGym only and cannot go to a commercial service;
+# the native apps, watches, website and alternative infra are not part of the web deploy.
+# The academies panel (painel/) is a project of its own, with Root Directory = painel.
+catalogue/media
+frontend/android
+frontend/ios
+frontend/garmin
+watch-zepp
+website
+mcp
+helm
+kubernetes
+contrib
+fastlane
+assets
+cloudflare
+routines
+api/.data
+**/node_modules

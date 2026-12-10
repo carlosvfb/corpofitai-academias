@@ -5,10 +5,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { call } from '@/lib/client.ts'
 import { GYM_STATUS } from '@/lib/labels.ts'
+import type { ApkRecord } from '@/lib/apk.ts'
+import ApkCell from '@/components/ApkCell.tsx'
 
 type Gym = {
   id: string; slug: string; name: string; city: string; contact: string; status: string; demo?: boolean
-  brand: { primary: string; accent: string }
+  brand: { primary: string; accent: string }; apk?: ApkRecord | null
 }
 
 const EMPTY = { name: '', slug: '', city: '', contact: '', primary: '#d4ff3a', accent: '#3ddc84' }
@@ -82,6 +84,11 @@ export default function AdminAcademias() {
                   ))}
                   <Link className="btn btn-sm btn-primary" style={{ display: 'inline-grid', placeItems: 'center' }} href={`/academias/${g.slug}`}>Abrir painel</Link>
                 </div>
+                <ApkCell
+                  gymId={g.id} gymName={g.name} apk={g.apk}
+                  onChange={msg => { setError(''); setNotice(msg); load() }}
+                  onError={msg => { setNotice(''); setError(msg) }}
+                />
               </li>
             ))}
           </ul>

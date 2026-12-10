@@ -19,7 +19,18 @@ const catalogueExercise = ex => {
   return out
 }
 
-export const CATALOGUE = EXDB.map(catalogueExercise)
+// A build without the exercise media (VITE_NO_MEDIA=1, what the Vercel deploy sets): the catalogue
+// carries no picture or animation reference, so every screen treats its exercises the way it
+// already treats one without media (no image, no broken tile) and nothing asks a server for a file
+// it does not have. The media are licensed from Gym visual for openGym only (NOTICE.md), so a
+// commercial deployment ships none of them.
+const NO_MEDIA = !!(import.meta.env && String(import.meta.env.VITE_NO_MEDIA) === '1')
+const withoutMedia = ex => {
+  if (!NO_MEDIA || !ex) return ex
+  const { img, gif, fv, mv, ...rest } = ex // eslint-disable-line no-unused-vars
+  return rest
+}
+export const CATALOGUE = EXDB.map(catalogueExercise).map(withoutMedia)
 
 // The generated dataset already supplies secondary muscles for most exercises. Keep the
 // handful of conservative catalogue additions that are useful to the muscle map here so a

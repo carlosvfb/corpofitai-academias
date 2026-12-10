@@ -3997,6 +3997,19 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/cron/tick:
+    get:
+      tags: [meta]
+      operationId: cronTick
+      summary: The scheduled work of a long-running server, as one endpoint (Vercel Cron)
+      description: |
+        Runs what the timers of a normal server do: the workout reminders and nudges, the scheduled
+        Coach reviews and the audit-log compaction. Meant for a cron job (Vercel Cron calls it with
+        `Authorization: Bearer $CRON_SECRET`). Closed (`401`) unless `CRON_SECRET` is set and sent.
+      security: []
+      responses:
+        '200': { description: "`{ ok, at }`." }
+        '401': { description: Missing or wrong secret. }
   /api/admin/audit/clear:
     post:
       tags: [admin]

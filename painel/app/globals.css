@@ -240,6 +240,15 @@ button, input, select { font: inherit; color: inherit; }
 .gym-card:hover { border-color: var(--line-2); border-top-color: var(--card-brand, var(--volt)); }
 .swatch { width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--line-2); display: inline-block; vertical-align: middle; }
 
+/* APK por academia (super-admin) */
+.apk { flex-basis: 100%; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 10px; }
+.apk-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.apk-line .sub { flex: 1; min-width: 160px; color: var(--muted); font-size: 13px; }
+.apk-line a.btn { display: inline-grid; place-items: center; }
+.apk-form { display: grid; grid-template-columns: 1fr 160px auto; gap: 8px; align-items: center; margin-top: 10px; }
+.apk-form progress { grid-column: 1 / -1; width: 100%; height: 6px; accent-color: var(--volt); }
+@media (max-width: 640px) { .apk-form { grid-template-columns: 1fr; } }
+
 @media (max-width: 920px) {
   .gate { grid-template-columns: 1fr; }
   .poster { min-height: 46vh; border-right: 0; border-bottom: 1px solid var(--line); }

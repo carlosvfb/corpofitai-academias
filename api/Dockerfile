@@ -60,6 +60,7 @@ COPY oidc ./oidc
 COPY integrations ./integrations
 COPY trainers ./trainers
 COPY gyms ./gyms
+COPY store ./store
 COPY sources ./sources
 ENV NODE_ENV=production
 ENV PORT=3000

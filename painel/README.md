@@ -18,7 +18,15 @@ servidor, então o que a recepção registra aqui é o que o aluno vê no app.
 - `app/bff/[...path]`: ponte do navegador para a API, só com as rotas `/api/academia/*` e
   `/api/admin/academias*` (`lib/bff.ts`), e POST só vindo do próprio painel.
 - `proxy.ts`: sem sessão, `/admin` e `/academias` mandam para o login certo.
+- `app/api/apk/*`: o APK de cada academia, só para o super-admin. O navegador envia direto ao
+  Vercel Blob privado (`upload`), o painel registra na API (`POST /api/admin/academias/apk`) e entrega o
+  download em fluxo. Precisa de `BLOB_READ_WRITE_TOKEN`.
 - Quem pode o quê continua decidido pela API.
+
+## Deploy
+
+Projeto próprio na Vercel com Root Directory `painel`, `API_URL` e um Blob store privado. O passo a
+passo completo (Neon, API, primeiro admin, APK) está em [docs/DEPLOY_VERCEL.md](../docs/DEPLOY_VERCEL.md).
 
 ## Rodar
 

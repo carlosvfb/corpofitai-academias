@@ -7,7 +7,7 @@
 // one. The device that had been told "saved" then took the older copy and deleted the workout
 // locally too (QA 2026-10-06, on a host known to hard-reset). So the bytes are flushed before the
 // rename, and the directory after it. A few milliseconds per write.
-import fs from 'node:fs';
+import fs from './store/fs.js';
 import path from 'node:path';
 
 /** fsync of a directory, so a rename inside it is on disk. Best effort: some filesystems refuse. */
@@ -26,6 +26,8 @@ export function syncFile(file) {
 
 /** `content` at `file`, durably: temporary file, fsync, rename, fsync of the directory. */
 export function atomicWrite(file, content, mode) {
+  // STORAGE=postgres: a gravação já é atômica (uma linha, com controle de revisão) e durável no flush.
+  if (fs.isVirtual) { fs.writeFileSync(file, content); return; }
   const tmp = file + '.tmp';
   const fd = fs.openSync(tmp, 'w', mode);
   try {

@@ -11,7 +11,7 @@
  * household's gym app does not need a job queue with a broker; it needs jobs that cannot pile
  * up, cannot run forever, and cannot lie about what happened when the container restarts.
  */
-import fs from 'node:fs';
+import fs, { storage } from '../store/fs.js';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,8 +40,9 @@ const COACH_DIR = path.join(DATA, 'coach');
 
 // Ten minutes by default: a thinking model can take several, and the answer streams (#1035), so
 // the wait is a live connection. A local model on a small CPU box can need more still.
-// COACH_JOB_TIMEOUT_MS overrides, never below one minute.
-export const TIMEOUT_MS = Math.max(60000, +process.env.COACH_JOB_TIMEOUT_MS || 10 * 60000);
+// COACH_JOB_TIMEOUT_MS overrides, never below one minute. On Vercel the job runs inside a function
+// (kept alive with waitUntil) whose own limit is 300 s on the free plan, so the provider gets a little less.
+export const TIMEOUT_MS = Math.max(60000, +process.env.COACH_JOB_TIMEOUT_MS || (process.env.STORAGE === 'postgres' ? 240000 : 10 * 60000));
 const MAX_CONCURRENT = 2;          // these are minutes-scale jobs on often-single-core boxes
 const PENDING_DAYS = 14;           // FR-33
 const HISTORY_MAX = 20;
@@ -147,7 +148,14 @@ function instanceUsedToday() {
 
 /** What the client polls. Expiry is enforced lazily here rather than on a timer. */
 export function status(uid) {
-  const rec = readUser(uid);
+  let rec = readUser(uid);
+  // Serverless: a job whose instance is gone (deploy, timeout) never writes its end. Past its own
+  // time limit it is retired here, as the restart recovery does on a normal server.
+  if (fs.isVirtual && rec.current && !inflight.has(uid) && Date.now() - rec.current.startedAt > TIMEOUT_MS + 120000) {
+    const history = [...(rec.history || []), { id: rec.current.id, kind: rec.current.kind, outcome: 'failed', errorClass: 'restart', at: Date.now() }].slice(-HISTORY_MAX);
+    patchUser(uid, { current: null, history });
+    rec = readUser(uid);
+  }
   if (rec.pending && rec.pending.expiresAt && rec.pending.expiresAt < Date.now()) {
     archive(uid, rec, 'expired');
     // Same shape as every other answer: the poll that happens to be the one which expires a
@@ -207,6 +215,11 @@ export function clampMessage(text) {
 export function enqueue(uid, opts) {
   if (!cfgStore.isEnabled() || !cfgStore.isConnected()) throw new CoachError('off', 'the Coach is not set up on this instance');
   if (inflight.has(uid)) throw new CoachError('busy', 'the Coach is already thinking about your training');
+  // Serverless: another instance may be running this profile's job. Its record says so.
+  if (fs.isVirtual) {
+    const cur = readUser(uid).current;
+    if (cur && Date.now() - cur.startedAt < TIMEOUT_MS + 120000) throw new CoachError('busy', 'the Coach is already thinking about your training');
+  }
 
   const S = readState(uid);
   // Consent is enforced here, server-side, not by the screen that collects it: a UI-only gate
@@ -282,10 +295,12 @@ function pump() {
   while (running < MAX_CONCURRENT && queue.length) {
     const job = queue.shift();
     running++;
-    execute(job)
-      .catch(e => { console.error('coach job crashed', job.id, e); finish(job, { outcome: 'failed', errorClass: 'internal' }); })
+    const task = execute(job)
+      .catch(e => { console.error('coach job crashed', job.id, e); return finish(job, { outcome: 'failed', errorClass: 'internal' }); })
       .catch(e => console.error('coach finish failed', job.id, e)) // a failed bookkeeping write must not become an unhandled rejection
       .finally(() => { running--; inflight.delete(job.uid); pump(); });
+    // Serverless: the platform must be told this work outlives the request that started it.
+    if (bgHook) bgHook(task);
   }
 }
 
@@ -298,7 +313,33 @@ export function whyUnusable(errors) {
   return errors.slice(0, 3).map(e => String(e).replace(/"[^"]*"/g, '"…"')).join('; ').slice(0, 300);
 }
 
+// Called once per finished job. The usage hook may answer with a promise (the SaaS layer writes to
+// PostgreSQL); it is awaited by the caller so a serverless invocation is not cut off before it lands.
+function reportUsage(job, result) {
+  if (!onUsage) return undefined;
+  try { return onUsage({ uid: job.uid, kind: job.kind, trigger: job.trigger, outcome: result.outcome, errorClass: result.errorClass || null, usage: result.usage || null, model: result.model || null, tenantId: job.ctx?.tenantId || null, provider: job.ctx?.provider || null }); }
+  catch (e) { console.error('coach usage hook failed', e); return undefined; }
+}
+
+// Serverless: a job ends long after the request that started it, so its writes get a transaction of
+// their own (fresh data, optimistic revision check, redo on conflict). `setPersistSetup` lets the
+// server prepare per-request state (push keys, AI config) inside it.
+let persistSetup = null;
+export function setPersistSetup(fn) { persistSetup = fn; }
+let bgHook = null;
+export function setBackgroundHook(fn) { bgHook = fn; }
+const GLOBAL_KEYS = ['db.json', 'coach.json', 'vapid.json', 'ephemeral.json'];
+function persistRetry(uid, fn) {
+  return storage.run({ exact: GLOBAL_KEYS, like: ['%' + safe(uid) + '%'] }, async () => { persistSetup?.(); return fn(); });
+}
+
 function finish(job, result) {
+  const usage = reportUsage(job, result);
+  if (!fs.isVirtual) { finishNow(job, result); return usage; }
+  return Promise.all([usage, persistRetry(job.uid, () => finishNow(job, result))]).then(() => undefined);
+}
+
+function finishNow(job, result) {
   // One short line for the person, one detailed line for whoever runs the box. The class is
   // what the app translates; `message` is the same thing in words, for a client that does not
   // know the class yet and for the admin card. `detail` is the provider's own (redacted by the
@@ -340,6 +381,17 @@ function finish(job, result) {
   }
 }
 
+/* The usage hook: called once per finished job with what the provider billed (tokens) and how it
+ * ended. The SaaS layer records it per profile for plan limits and the admin dashboard. Nothing
+ * here depends on it: with no hook set (every self-hosted instance) a job ends exactly as before. */
+let onUsage = null;
+export function setUsageHook(fn) { onUsage = fn; }
+/** SaaS: devolve, por perfil, o contexto extra de um job ({ tenantId, systemExtra }) ou null. Sem hook
+ *  (toda instância autohospedada) nada muda. O texto extra vai ao modelo junto com as regras da plataforma. */
+let contextHook = null;
+export function setContextHook(fn) { contextHook = fn; }
+const sumUsage = parts => parts.length ? parts.reduce((a, u) => ({ input: a.input + (u.input || 0), output: a.output + (u.output || 0) }), { input: 0, output: 0 }) : null;
+
 // Set by server.js so a finished job can raise a push notification without this module
 // importing the web-push plumbing (and dragging it into every test that touches the queue).
 let onProposal = null;
@@ -357,7 +409,11 @@ async function execute(job) {
   if (!S.coach?.consent?.agreedAt) return finish(job, { outcome: 'failed', errorClass: 'consent' });
   if (!cfgStore.isEnabled()) return finish(job, { outcome: 'failed', errorClass: 'off' });
 
-  const cfg = cfgStore.load();
+  const baseCfg = cfgStore.load();
+  let ctx = null;
+  try { ctx = contextHook ? contextHook(job.uid) : null; } catch { ctx = null; }
+  job.ctx = ctx ? { ...ctx, provider: baseCfg.provider } : { provider: baseCfg.provider };
+  const cfg = ctx?.systemExtra ? { ...baseCfg, systemExtra: [baseCfg.systemExtra, ctx.systemExtra].filter(s => typeof s === 'string' && s).join('\n\n') } : baseCfg;
   const adapter = adapterFor(cfg.provider);
   if (!adapter) return finish(job, { outcome: 'failed', errorClass: 'off' });
   // The gate again, for the provider this job actually runs on: enqueue asked about the one
@@ -411,7 +467,9 @@ async function execute(job) {
     const ids = jobDir && unprivilegedIds();
     if (ids) shareJobDir(jobDir, ids);
 
+    const usageSink = [];
     const attempt = await runPipeline({
+      usageSink,
       adapter, cfg, kind: job.kind, payload, model: cfgStore.modelFor(cfg), timeoutMs: TIMEOUT_MS,
       // The HTTP adapters take the fetch and the abort signal they are given; the runtime
       // adapters ignore both.
@@ -420,10 +478,12 @@ async function execute(job) {
     if (!attempt.ok) {
       // Cancelled by a forget, not failed by the provider: the log must not blame the job budget.
       const errorClass = ctl.signal.aborted ? 'forgotten' : attempt.errorClass;
-      return finish(job, { outcome: 'failed', errorClass, detail: attempt.detail || whyUnusable(attempt.errors) });
+      // O motivo exato (status e mensagem do provedor, nunca a chave) vai para o log do servidor.
+      console.error('coach job failed', job.id, errorClass, String(attempt.detail || whyUnusable(attempt.errors) || '').slice(0, 300));
+      return finish(job, { outcome: 'failed', errorClass, detail: attempt.detail || whyUnusable(attempt.errors), usage: sumUsage(usageSink), model: cfgStore.modelFor(cfg) });
     }
     if (attempt.nochange) {
-      return finish(job, { outcome: 'nochange', pending: null, detail: null, reading: attempt.reading });
+      return finish(job, { outcome: 'nochange', pending: null, detail: null, reading: attempt.reading, usage: sumUsage(usageSink), model: cfgStore.modelFor(cfg) });
     }
     // A question whose answer is a plan or a change-set (core/ask-actions.js) waits as that kind.
     const kind = attempt.kind || job.kind;
@@ -444,7 +504,7 @@ async function execute(job) {
       ...(job.kind === 'adapt' ? { activeId: job.activeId, focus: payload.focus } : {}),
       ...attempt.result
     };
-    return finish(job, { outcome: 'ready', pending });
+    return finish(job, { outcome: 'ready', pending, usage: sumUsage(usageSink), model: cfgStore.modelFor(cfg) });
   } finally {
     aborts.delete(job.uid);
     if (jobDir) removeJobDir(jobDir, unprivilegedIds());

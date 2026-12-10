@@ -24,7 +24,7 @@
    with its allowlist. An API key is the other shape: metered, issued for exactly this kind of
    use, and shared by every profile on the instance under the daily caps. */
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs, { context } from '../store/fs.js';
 import path from 'node:path';
 import { HTTP_PROVIDERS, baseUrlFor } from './core/providers.js';
 import { on as chatgptPlanOn } from './chatgpt-plan.js';
@@ -151,7 +151,12 @@ function atomicWrite(file, content, mode) {
   fs.writeFileSync(tmp, content, mode ? { mode } : undefined);
   fs.renameSync(tmp, file);
 }
+// Serverless (STORAGE=postgres): one copy per request, read from that request's own files; on a normal
+// server, one copy per process as always.
+const getCache = () => { const c = fs.isVirtual ? context() : null; return c ? c.coachCfg : cache; };
+const setCache = v => { const c = fs.isVirtual ? context() : null; if (c) c.coachCfg = v; else cache = v; };
 export function load() {
+  let cache = getCache();
   if (cache) return cache;
   let stored = {};
   try { stored = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* absent = feature off */ }
@@ -179,11 +184,12 @@ export function load() {
   // A retired provider must not leave the admin page with no chip selected.
   if (!PROVIDERS[cache.provider]) cache.provider = DEFAULTS.provider;
   if (cache.authMode !== 'profile') cache.authMode = 'instance';
+  setCache(cache);
   return cache;
 }
 export function save(patch) {
   const next = { ...load(), ...patch };
-  cache = next;
+  setCache(next);
   atomicWrite(FILE, JSON.stringify(next, null, 2), 0o600);
   return next;
 }

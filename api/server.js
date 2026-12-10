@@ -2,7 +2,8 @@
    No framework, JSON-file storage, signed session cookies.               */
 import http from 'node:http';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs, { storage, STORAGE_POSTGRES, context } from './store/fs.js';
+import { scoped, perRequest, mapCodec, limiterCodec, objectCodec } from './store/ephemeral.js';
 import path from 'node:path';
 import https from 'node:https';
 import zlib from 'node:zlib';
@@ -15,7 +16,7 @@ import webpush from 'web-push';
 import * as coachConfig from './coach/config.js';
 import * as coachJobs from './coach/jobs.js';
 import { coachRoutes } from './coach/routes.js';
-import { startCadence } from './coach/cadence.js';
+import { startCadence, cadenceOnce } from './coach/cadence.js';
 import { startWarmup } from './coach/warmup.js';
 import { dayReminderPush, nudgePush, restTimerPush, testPush } from './push-messages.js';
 import { reminderOf as checkinReminderOf, dueKeys as checkinDueKeys, dueKind as checkinDueKind, checkinPush } from './checkin-reminder.js';
@@ -110,6 +111,18 @@ const ALLOW_GUEST = !/^(0|false|no|off)$/i.test(process.env.ALLOW_GUEST || '');
 // every account that opts in, so an instance has to ask for it. While it is off every password
 // route answers 404 and the app shows none of it; hashes already stored stay where they are.
 const PASSWORD_LOGIN = /^(1|true|yes|on)$/i.test(process.env.PASSWORD_LOGIN || '');
+// Vercel (STORAGE=postgres): no disk and no process that lives between requests. Files live in
+// PostgreSQL/Neon (store/), per-request state is rebuilt for each request, and the timers below
+// become a cron endpoint (GET /api/cron/tick). Everywhere else this is false and nothing changes.
+const SERVERLESS = STORAGE_POSTGRES;
+// Integrations (signed webhooks, an outbox in memory) need a process that stays up: off in serverless.
+if (SERVERLESS && process.env.INTEGRATIONS) { console.warn('INTEGRATIONS is ignored when STORAGE=postgres (serverless)'); process.env.INTEGRATIONS = ''; }
+const every = (fn, ms) => (SERVERLESS ? { unref() {} } : setInterval(fn, ms));
+// Work that must finish before a serverless invocation ends (push sends, …): awaited before the
+// request's data is written back. A no-op bookkeeping call on a normal server.
+const background = p => { const c = context(); if (c) c.pending.push(p); return p; };
+// What every serverless request loads from PostgreSQL besides the signed-in profile's own files.
+const GLOBAL_SCOPE = { exact: ['db.json', 'coach.json', 'vapid.json', 'ephemeral.json', 'org.json', 'org.json.bak'], like: [] };
 // Trainers, gym leads and studios (docs/TRAINERS.md). Off by default: with it off every
 // /api/sharing, /api/trainer and /api/admin/gyms route answers 404 and the app shows nothing.
 const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
@@ -200,16 +213,22 @@ function loadDb() {
     }
   }
 }
-let db = loadDb();
-db.users = db.users || [];
-db.creds = db.creds || [];
-db.subs = db.subs || [];
-db.invites = db.invites || [];
-// The super-admin's academies (gyms/registry.js). The demo gym is there from the first boot, fictional.
-db.gyms = seedDemoGym(db.gyms || [], { id: 'g_demo_fit', now: Date.UTC(2026, 11, 9) }).gyms;
-db.gymPayments = db.gymPayments || {};   // mensalidades registradas por cada academia (gyms/payment-routes.js)
-db.gymStudents = db.gymStudents || {};   // alunos de cada academia, por id da academia (gyms/academy-routes.js)
-db.deviceLinks = db.deviceLinks || [];   // unused one-time device links, hashed (device-link.js)
+function freshDb() {
+  const d = loadDb();
+  d.users = d.users || [];
+  d.creds = d.creds || [];
+  d.subs = d.subs || [];
+  d.invites = d.invites || [];
+  // The super-admin's academies (gyms/registry.js). The demo gym is there from the first boot, fictional.
+  d.gyms = seedDemoGym(d.gyms || [], { id: 'g_demo_fit', now: Date.UTC(2026, 11, 9) }).gyms;
+  d.gymPayments = d.gymPayments || {};   // mensalidades registradas por cada academia (gyms/payment-routes.js)
+  d.gymStudents = d.gymStudents || {};   // alunos de cada academia, por id da academia (gyms/academy-routes.js)
+  d.deviceLinks = d.deviceLinks || [];   // unused one-time device links, hashed (device-link.js)
+  return d;
+}
+// One object per request in serverless mode (read from db.json by that request's own file layer);
+// the plain object it always was everywhere else.
+const db = perRequest('db', freshDb);
 const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
 // One owner per instance, any number of admins. Admins run the place day to day (users, invites,
 // the Coach); the owner is the one admin the others cannot act on: only the owner appoints or
@@ -246,8 +265,11 @@ const codeGuard = createCodeGuard();
 function saveDb() {
   const text = JSON.stringify(db, null, 2);
   atomicWrite(dbFile, text, 0o600);
-  try { atomicWrite(dbFile + '.bak', text, 0o600); }
-  catch (e) { console.error('db.json.bak could not be written', e.message); }
+  // PostgreSQL keeps its own durability (one versioned row): no second copy is needed there.
+  if (!SERVERLESS) {
+    try { atomicWrite(dbFile + '.bak', text, 0o600); }
+    catch (e) { console.error('db.json.bak could not be written', e.message); }
+  }
 }
 // Flushed before and after the rename (durable.js): a host reset must not bring back the file
 // the client was told had been replaced.
@@ -304,10 +326,21 @@ const records = v => (Array.isArray(v) ? v.filter(record) : []);
 /* ---------- push notifications (Web Push / VAPID) ---------- */
 const vapidFile = path.join(DATA, 'vapid.json');
 let vapid;
-try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
-catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || (SECURE ? ORIGIN : 'mailto:admin@localhost');
-webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
+// Serverless: the keys come from VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY when set, otherwise they are
+// minted once into vapid.json (in PostgreSQL) by the first request and read by every later one.
+function ensureVapid() {
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+  } else {
+    try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
+    catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+  }
+  webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
+}
+ensureVapid();
+// Fire-and-forget on a server; in serverless mode awaited before the request's data is written back.
+const pushSoon = (...a) => background(sendPush(...a));
 
 /* A push subscription's `endpoint` is a URL this server connects out to, chosen by whoever is
    signed in — so without a check /api/push/* is a request-forgery lever, and the api container
@@ -414,12 +447,37 @@ async function sendPush(userId, payload, deviceId) {
 // phone's alert. A client that sends no device id gets the old account-wide behaviour.
 // In memory only — an API restart drops whatever is pending.
 const restTimers = new Map(); // `${userId}:${deviceId}` -> Timeout
+// Serverless: the pending timers are data (they survive across requests and instances), and the wait
+// itself runs inside the invocation that scheduled it (kept alive with waitUntil).
+const restPending = scoped('restPending', () => ({}), objectCodec);
+let waitUntilFn = null;
+const detach = p => { p.catch(e => console.error('background task failed', e)); if (waitUntilFn) waitUntilFn(p); return p; };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const restKey = (userId, deviceId) => `${userId}:${deviceId || ''}`;
 // A browser holds one device id, so a person has a timer or two pending, never more than the
 // devices they train with. Each request with a new id used to leave another hour-long timer (and
 // its push to every id-less subscription) behind, without limit; past this many, the oldest goes.
 const MAX_REST_TIMERS_PER_USER = 5;
+function scheduleRestTimerServerless(userId, deviceId, sec, lang, next = null) {
+  const k = restKey(userId, deviceId);
+  const token = crypto.randomBytes(8).toString('hex');
+  const mine = Object.keys(restPending).filter(x => x.startsWith(userId + ':'));
+  for (const old of mine.slice(0, Math.max(0, mine.length - MAX_REST_TIMERS_PER_USER + 1))) delete restPending[old];
+  delete restPending[k];
+  restPending[k] = { token, lang: lang || null, deviceId: deviceId || null, next };
+  detach((async () => {
+    await sleep(sec * 1000);
+    // A fresh, short transaction of its own: has this timer been replaced or cancelled meanwhile?
+    await storage.run(GLOBAL_SCOPE, async () => {
+      const cur = restPending[k];
+      if (!cur || cur.token !== token) return;
+      delete restPending[k];
+      await sendPush(userId, restTimerPush(cur.lang, cur.next), cur.deviceId || undefined);
+    });
+  })());
+}
 function scheduleRestTimer(userId, deviceId, sec, lang, next = null) {
+  if (SERVERLESS) return scheduleRestTimerServerless(userId, deviceId, sec, lang, next);
   const k = restKey(userId, deviceId);
   const t = restTimers.get(k);
   if (t) clearTimeout(t);
@@ -434,6 +492,10 @@ function scheduleRestTimer(userId, deviceId, sec, lang, next = null) {
   }, sec * 1000));
 }
 function cancelRestTimer(userId, deviceId) {
+  if (SERVERLESS) {
+    for (const k of Object.keys(restPending)) if (deviceId ? k === restKey(userId, deviceId) : k.startsWith(userId + ':')) delete restPending[k];
+    return;
+  }
   // no device id: an older client — clear everything the account has pending, as it always did
   for (const [k, t] of restTimers) {
     if (deviceId ? k === restKey(userId, deviceId) : k.startsWith(userId + ':')) { clearTimeout(t); restTimers.delete(k); }
@@ -614,7 +676,7 @@ function nudgeTick(user, S, now) {
   console.log('nudge firing', user.id, rid);
   user.lastNudge = now.date;
   saveDb();
-  sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
+  pushSoon(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
 }
 // What the tick needs to know before it reads a whole state: the reminder settings and whether
 // the Coach was agreed to, kept per user against the state file's mtime and size. The state cache
@@ -658,7 +720,7 @@ function checkinTick(user, sum) {
   console.log('checkin reminder firing', user.id, kind);
   user.lastCheckin = now.date;
   saveDb();
-  sendPush(user.id, checkinPush(S?.lang, kind));
+  pushSoon(user.id, checkinPush(S?.lang, kind));
 }
 // "Your year in openGym" (wrapped.js): once per user and year, on Dec 1 from 18:00 server time.
 // The year it went out for is written to db.json before the send, so a crash after it, a restart
@@ -668,9 +730,9 @@ function wrappedTick(user, sum, year) {
   console.log('wrapped push firing', user.id, year);
   user.wrappedPush = year;
   saveDb();
-  sendPush(user.id, wrappedPush(sum.wrapped.lang, year));
+  pushSoon(user.id, wrappedPush(sum.wrapped.lang, year));
 }
-setInterval(() => {
+function reminderTick() {
   // Server time, read through Date.now() so the tests' clock moves it too.
   const wrappedYear = wrappedPushYear(new Date(Date.now()));
   for (const user of db.users) {
@@ -704,14 +766,15 @@ setInterval(() => {
       console.log('reminder firing', user.id, rid);
       user.lastReminder = now.date;
       saveDb();
-      sendPush(user.id, dayReminderPush(S.lang, routine));
+      pushSoon(user.id, dayReminderPush(S.lang, routine));
     } catch (e) {
       console.error('reminder tick', user.id, e);
     }
   }
 // Checked every 10s (not 60s) — ticks aren't aligned to the top of the minute, so a 60s
 // interval could sit on your target minute for up to 59s before noticing. 10s caps that at ~9s.
-}, REMINDER_TICK_MS).unref();
+}
+every(reminderTick, REMINDER_TICK_MS).unref();
 
 /* ---------- sessions (signed cookie) ---------- */
 function sign(payload) {
@@ -934,7 +997,7 @@ function csrfOk(req, key) {
 // POST /api/device-link/options hands to anyone holding a code finished a *sign-up* instead: a
 // passkey on the owner's profile and a session for it, without using the code up, as often as
 // wanted, and past "sign out everywhere".
-const challenges = new Map(); // cid -> {kind, challenge, name?, uid?, exp}
+const challenges = scoped('challenges', () => new Map(), mapCodec); // cid -> {kind, challenge, name?, uid?, exp}
 // POST /api/login/options is anonymous and unthrottled, and every call leaves a challenge here
 // for five minutes, so the Map has a ceiling: past it the oldest goes. A ceremony takes seconds,
 // so only a flood far beyond any real sign-in traffic reaches back far enough to cost one.
@@ -951,13 +1014,13 @@ function takeChallenge(cid) {
   if (!c || c.exp < Date.now()) return null;
   return c;
 }
-setInterval(() => { for (const [k, v] of challenges) if (v.exp < Date.now()) challenges.delete(k); }, 60000).unref();
+every(() => { for (const [k, v] of challenges) if (v.exp < Date.now()) challenges.delete(k); }, 60000).unref();
 
 // ---------- device pairing (mobile app "connect to my server", no WebAuthn ceremony) ----------
 // A passkey ceremony can't run inside the app's WebView (its origin never matches RP_ID), so the
 // app authenticates by redeeming a short code minted from an already signed-in browser tab —
 // same 5-min-TTL/one-shot shape as the WebAuthn challenge store above.
-const pairings = new Map(); // code -> {uid, exp}
+const pairings = scoped('pairings', () => new Map(), mapCodec); // code -> {uid, exp}
 const PAIR_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I — read off a screen
 function makePairCode() {
   let code;
@@ -966,12 +1029,12 @@ function makePairCode() {
   } while (pairings.has(code));
   return code;
 }
-setInterval(() => { for (const [k, v] of pairings) if (v.exp < Date.now()) pairings.delete(k); }, 60000).unref();
+every(() => { for (const [k, v] of pairings) if (v.exp < Date.now()) pairings.delete(k); }, 60000).unref();
 
 /* ---------- the watch relay (watch-relay.js, docs/ZEPP_OS.md) ---------- */
 // Pairing codes for watches, in memory like the phone's: hashed, one per profile, ten minutes.
-const watchCodes = new Map();
-setInterval(() => { const now = Date.now(); for (const [k, v] of watchCodes) if (v.exp <= now) watchCodes.delete(k); }, 60000).unref();
+const watchCodes = scoped('watchCodes', () => new Map(), mapCodec);
+every(() => { const now = Date.now(); for (const [k, v] of watchCodes) if (v.exp <= now) watchCodes.delete(k); }, 60000).unref();
 const readBox = uid => { try { return boxOf(JSON.parse(fs.readFileSync(watchFile(uid), 'utf8'))); } catch { return boxOf(null); } };
 const writeBox = (uid, box) => durableWrite(watchFile(uid), JSON.stringify(box), 0o600);
 // The watch link a request carries (`Authorization: Bearer ogw_…`), or null. Never a session: an
@@ -1099,7 +1162,7 @@ function livePresence(uid) {
   const { hiddenAt: _away, ...live } = p;   // the mark is bookkeeping; the dashboard gets the row it always did
   return live;
 }
-setInterval(() => { const now = Date.now(); for (const [k, v] of presence) if (!presenceListed(v, now)) presence.delete(k); }, 30000).unref();
+every(() => { const now = Date.now(); for (const [k, v] of presence) if (!presenceListed(v, now)) presence.delete(k); }, 30000).unref();
 
 /* ---------- audit log ---------- */
 // Who signed in, who tried and failed, and what an admin changed. One JSON object per line in
@@ -1119,6 +1182,15 @@ const AUDIT_DAYS = Math.max(0, +(process.env.AUDIT_DAYS || 90) || 0);     // 0 =
 const AUDIT_IP = /^full$/i.test(process.env.AUDIT_IP || '') ? 'full'
   : /^(1|true|yes|on|net)$/i.test(process.env.AUDIT_IP || '') ? 'net' : 'off';
 const auditFile = path.join(DATA, 'audit.log');
+// Serverless: one row per event (audit/<id>.json) instead of one shared file, so two requests that
+// log at the same time never fight over it. Ids are time-based and unique per event.
+const auditDir = path.join(DATA, 'audit');
+let auditTick = 0;
+const auditRowFile = id => path.join(auditDir, id + '.json');
+function nextAuditId() {
+  // Milliseconds times a thousand plus a counter: unique and increasing without asking anyone.
+  return Date.now() * 1000 + (auditTick++ % 1000);
+}
 let auditSeq = 0;      // never reset, not even by a clear — a wiped log leaves a visible id gap
 let auditCount = 0;
 
@@ -1147,6 +1219,15 @@ function clientIp(req) {
 
 function auditLines() {
   let text;
+  if (SERVERLESS) {
+    let names = [];
+    try { names = fs.readdirSync(auditDir).sort(); } catch { return []; }
+    const rows = [];
+    for (const n of names) {
+      try { const r = JSON.parse(fs.readFileSync(path.join(auditDir, n), 'utf8')); if (r && r.id && r.ev) rows.push(r); } catch { /* unreadable row */ }
+    }
+    return rows;
+  }
   try { text = fs.readFileSync(auditFile, 'utf8'); } catch { return []; }
   const rows = [];
   for (const line of text.split('\n')) {
@@ -1168,6 +1249,11 @@ function compactAudit() {
   const keep = auditKeep(rows);
   auditCount = keep.length;
   if (keep.length === rows.length) return;
+  if (SERVERLESS) {
+    const kept = new Set(keep.map(r => String(r.id)));
+    for (const r of rows) if (!kept.has(String(r.id))) { try { fs.unlinkSync(auditRowFile(r.id)); } catch { /* gone */ } }
+    return;
+  }
   try { atomicWrite(auditFile, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : '')); }
   catch (e) { console.error('audit compact failed', e.message); }
 }
@@ -1175,7 +1261,8 @@ function compactAudit() {
 // Never throws: a log that can't be written must not break signing in.
 function audit(req, ev, f = {}) {
   if (!AUDIT_ON) return;
-  const rec = { id: ++auditSeq, ts: Date.now(), ev, ok: f.ok !== false };
+  // Serverless: no process-wide counter (instances and requests are many): a time-based id instead.
+  const rec = { id: SERVERLESS ? nextAuditId() : ++auditSeq, ts: Date.now(), ev, ok: f.ok !== false };
   if (f.user) { rec.uid = f.user.id; rec.name = String(f.user.name || '').slice(0, 40); }
   else {
     if (f.uid) rec.uid = f.uid;
@@ -1187,14 +1274,17 @@ function audit(req, ev, f = {}) {
   if (f.act) rec.act = String(f.act).slice(0, 40);
   const ip = clientIp(req);
   if (ip) rec.ip = ip;
-  try { fs.appendFileSync(auditFile, JSON.stringify(rec) + '\n'); }
+  try {
+    if (SERVERLESS) fs.writeFileSync(auditRowFile(rec.id), JSON.stringify(rec));
+    else fs.appendFileSync(auditFile, JSON.stringify(rec) + '\n');
+  }
   catch (e) { return console.error('audit write failed', e.message); }
   // Amortized: a 5000-event cap rewrites the file once per ~1250 events.
-  if (AUDIT_MAX && ++auditCount > AUDIT_MAX * 1.25) compactAudit();
+  if (!SERVERLESS && AUDIT_MAX && ++auditCount > AUDIT_MAX * 1.25) compactAudit();
 }
 if (AUDIT_ON) {
   compactAudit();                                // prune on boot, seed auditSeq/auditCount
-  setInterval(compactAudit, 3600000).unref();    // honour AUDIT_DAYS on an idle instance too
+  every(compactAudit, 3600000).unref();    // honour AUDIT_DAYS on an idle instance too
 }
 
 /* ---------- sign-in throttle ---------- */
@@ -1235,14 +1325,14 @@ if (AUDIT_ON) {
 // the real one on; a second proxy in front of it may not). Then the per-address counts act for
 // the whole instance: one client can pause *password* sign-in for everybody for a while, and the
 // per-name pause is what still protects each password.
-const AUTH_BURST = createWindow({ max: 60, windowMs: 60000 });
-const ADDR_FAILS = createBackoff({ free: 20, baseMs: 30000, maxMs: 15 * 60000, forgetMs: 3600000 });
-const ACCOUNT_FAILS = createBackoff({
+const AUTH_BURST = scoped('AUTH_BURST', () => createWindow({ max: 60, windowMs: 60000 }), limiterCodec);
+const ADDR_FAILS = scoped('ADDR_FAILS', () => createBackoff({ free: 20, baseMs: 30000, maxMs: 15 * 60000, forgetMs: 3600000 }), limiterCodec);
+const ACCOUNT_FAILS = scoped('ACCOUNT_FAILS', () => createBackoff({
   free: 5, baseMs: 60000, maxMs: 3600000, forgetMs: 24 * 3600000,
   // At most one per profile with a password, so this cannot grow without bound.
   keep: k => k.startsWith('acct:') && hasPassword(db.users.find(u => u.id === k.slice(5)))
-});
-setInterval(() => { AUTH_BURST.sweep(); ADDR_FAILS.sweep(); ACCOUNT_FAILS.sweep(); }, 60000).unref();
+}), limiterCodec);
+every(() => { AUTH_BURST.sweep(); ADDR_FAILS.sweep(); ACCOUNT_FAILS.sweep(); }, 60000).unref();
 
 // Route -> the kind of failure it can count. Every route listed here also spends the burst
 // budget; `null` spends only that.
@@ -1312,9 +1402,9 @@ function strikeAddress(req, kind) {
 // thousand junk requests (no Origin needed: these routes are CSRF-exempt) pushed every sign-in,
 // admin action and deletion out of it in seconds. Nobody is refused anything here: what is
 // dropped is a row that says the same thing as the ten before it.
-const FAIL_AUDIT = createWindow({ max: 10, windowMs: 60000 });
-const FAIL_AUDIT_ALL = createWindow({ max: 120, windowMs: 60000 });
-setInterval(() => { FAIL_AUDIT.sweep(); FAIL_AUDIT_ALL.sweep(); }, 60000).unref();
+const FAIL_AUDIT = scoped('FAIL_AUDIT', () => createWindow({ max: 10, windowMs: 60000 }), limiterCodec);
+const FAIL_AUDIT_ALL = scoped('FAIL_AUDIT_ALL', () => createWindow({ max: 120, windowMs: 60000 }), limiterCodec);
+every(() => { FAIL_AUDIT.sweep(); FAIL_AUDIT_ALL.sweep(); }, 60000).unref();
 function auditFail(req, ev, f) {
   if (FAIL_AUDIT.take(ev + '|' + limitAddress(req)) || FAIL_AUDIT_ALL.take(ev)) return;
   audit(req, ev, f);
@@ -1329,9 +1419,9 @@ const MCP_ON = /^(1|true|yes|on)$/i.test(process.env.MCP || '');
 // before the profile's devices notice it; a refused token is not counted against an address,
 // since 256 random bits are nothing to guess, and the MCP container sends every client's request
 // from one address (only the audit of failures is throttled, auditFail).
-const TOKEN_READS = createWindow({ max: Math.max(1, +(process.env.TOKEN_READS_PER_MIN || 120) || 120), windowMs: 60000 });
-const TOKEN_WRITES = createWindow({ max: Math.max(1, +(process.env.TOKEN_WRITES_PER_HOUR || 60) || 60), windowMs: 3600000 });
-setInterval(() => { TOKEN_READS.sweep(); TOKEN_WRITES.sweep(); }, 60000).unref();
+const TOKEN_READS = scoped('TOKEN_READS', () => createWindow({ max: Math.max(1, +(process.env.TOKEN_READS_PER_MIN || 120) || 120), windowMs: 60000 }), limiterCodec);
+const TOKEN_WRITES = scoped('TOKEN_WRITES', () => createWindow({ max: Math.max(1, +(process.env.TOKEN_WRITES_PER_HOUR || 60) || 60), windowMs: 3600000 }), limiterCodec);
+every(() => { TOKEN_READS.sweep(); TOKEN_WRITES.sweep(); }, 60000).unref();
 const tokenActor = row => ({ kind: 'token', id: row.id, name: row.name });
 function logToken(uid, ev, row) {
   try { shareLog.append(uid, { ev, actor: { kind: 'self', id: uid, name: '' }, peer: tokenActor(row), msg: Object.entries(row.scopes || {}).filter(([, v]) => v !== 'off').map(([k, v]) => k + ':' + v).join(' ') }); }
@@ -2220,21 +2310,21 @@ try { MEDIA.cleanTmp(); } catch (e) { console.error('media: boot cleanup failed'
 // Per profile, not per address: every upload is signed in, and behind a proxy one address can be
 // a whole household. The hourly budget is generous (an import of a backup re-uploads everything
 // at once); the two-in-flight cap in media.js is what keeps one phone from holding many sockets.
-const MEDIA_BURST = createWindow({ max: MEDIA_LIMITS.uploadsPerHour, windowMs: 3600000 });
+const MEDIA_BURST = scoped('MEDIA_BURST', () => createWindow({ max: MEDIA_LIMITS.uploadsPerHour, windowMs: 3600000 }), limiterCodec);
 // Deleting everything unreferenced is what "Reset everything" does; ten an hour is plenty.
-const MEDIA_SWEEPS = createWindow({ max: 10, windowMs: 3600000 });
+const MEDIA_SWEEPS = scoped('MEDIA_SWEEPS', () => createWindow({ max: 10, windowMs: 3600000 }), limiterCodec);
 // Uid -> until when its throttle has already been recorded, so a client hammering a closed
 // window writes one audit line per window, not one per request.
 const mediaThrottleNoted = new Map();
-setInterval(() => {
+every(() => {
   MEDIA_BURST.sweep(); MEDIA_SWEEPS.sweep();
   for (const [k, until] of mediaThrottleNoted) if (until < Date.now()) mediaThrottleNoted.delete(k);
 }, 600000).unref();
 // Every one of these makes the server send pushes, one per subscription of the account. A
 // person taps "send test" a few times and starts a rest after each set; a loop does neither.
-const PUSH_TESTS = createWindow({ max: 10, windowMs: 600000 });
-const REST_TIMER_SETS = createWindow({ max: 60, windowMs: 60000 });
-setInterval(() => { PUSH_TESTS.sweep(); REST_TIMER_SETS.sweep(); }, 600000).unref();
+const PUSH_TESTS = scoped('PUSH_TESTS', () => createWindow({ max: 10, windowMs: 600000 }), limiterCodec);
+const REST_TIMER_SETS = scoped('REST_TIMER_SETS', () => createWindow({ max: 60, windowMs: 60000 }), limiterCodec);
+every(() => { PUSH_TESTS.sweep(); REST_TIMER_SETS.sweep(); }, 600000).unref();
 function pushThrottled(res, win, user) {
   const wait = win.take(user.id);
   if (!wait) return false;
@@ -2261,7 +2351,7 @@ function mediaSweepAll() {
   } catch (e) { console.error('media: sweep failed', e); }
 }
 if (MEDIA_ON) {
-  setInterval(mediaSweepAll, 3600000).unref();
+  every(mediaSweepAll, 3600000).unref();
   setTimeout(mediaSweepAll, 5 * 60000).unref();
 }
 
@@ -2413,8 +2503,8 @@ const trainerApi = trainerRoutes({
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
-const OIDC_BURST = createWindow({ max: 30, windowMs: 60000 });
-setInterval(() => OIDC_BURST.sweep(), 60000).unref();
+const OIDC_BURST = scoped('OIDC_BURST', () => createWindow({ max: 30, windowMs: 60000 }), limiterCodec);
+every(() => OIDC_BURST.sweep(), 60000).unref();
 if (OIDC.enabled) {
   oidcApi = oidcRoutes({
     cfg: OIDC, provider: createProvider(OIDC), secure: !!SECURE,
@@ -2467,8 +2557,8 @@ const CIMD_LOOKUP = outboundLookup();
 // Registering a client and starting a sign-in need no session: a budget per address, so nobody
 // can rewrite db.json in a loop, push a real person's waiting sign-in out of the 1000 kept, or
 // have the server fetch one client metadata document after another.
-const OAUTH_ANON = createWindow({ max: Math.max(1, +(process.env.OAUTH_ANON_PER_MIN || 30) || 30), windowMs: 60000 });
-setInterval(() => OAUTH_ANON.sweep(), 60000).unref();
+const OAUTH_ANON = scoped('OAUTH_ANON', () => createWindow({ max: Math.max(1, +(process.env.OAUTH_ANON_PER_MIN || 30) || 30), windowMs: 60000 }), limiterCodec);
+every(() => OAUTH_ANON.sweep(), 60000).unref();
 const oauthBudget = (req, res) => {
   const wait = OAUTH_ANON.take(limitAddress(req));
   if (wait) tooMany(res, wait);
@@ -3642,10 +3732,26 @@ const routes = {
   // Owner only: an admin who could clear it could erase the trace of what they did.
   'POST /api/admin/audit/clear': async (req, res) => {
     const admin = requireOwner(req, res); if (!admin) return;
-    try { fs.unlinkSync(auditFile); } catch { /* nothing logged yet */ }
+    try { if (SERVERLESS) fs.rmSync(auditDir, { recursive: true, force: true }); else fs.unlinkSync(auditFile); } catch { /* nothing logged yet */ }
     auditCount = 0;
     audit(req, 'admin.audit.clear', { user: admin });
     json(res, 200, { ok: true });
+  },
+
+  /* ---------- scheduled work (Vercel Cron) ---------- */
+  // What the timers of a long-running server do (reminders, scheduled Coach reviews, audit
+  // compaction), as one endpoint a cron job calls. Answers to CRON_SECRET (Vercel sends it as a
+  // Bearer token when the variable is set); without the secret the route is closed.
+  'GET /api/cron/tick': async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || (req.headers.authorization || '') !== 'Bearer ' + secret) return json(res, 401, { error: 'unauthorized' });
+    reminderTick();
+    cadenceOnce(cadenceDeps);
+    if (AUDIT_ON) compactAudit();
+    // Pushes sent by the tick are finished before the answer (and before the data is written back).
+    const c = context();
+    if (c) await Promise.allSettled(c.pending);
+    json(res, 200, { ok: true, at: new Date().toISOString() });
   },
 
   /* ---------- AI Coach ---------- */
@@ -3691,21 +3797,29 @@ const routes = {
 /* ---------- Coach: boot recovery, notifications, scheduled reviews ---------- */
 // A job that was running when the process died is not coming back; say so rather than leaving
 // a spinner that never resolves.
-coachJobs.recoverOnBoot();
+// A job that was running when the process died is not coming back. Serverless: another instance may
+// well be running one right now, so nothing is recovered at boot (status() retires stale ones).
+if (!SERVERLESS) coachJobs.recoverOnBoot();
 // A ready proposal is the one Coach event worth a notification. Failures and "nothing to
 // change" stay silent on purpose (FR-38/E4).
 coachJobs.setProposalHook((uid, pending) => {
   const n = (pending?.changes || []).length;
   if (!n) return;
-  sendPush(uid, {
+  pushSoon(uid, {
     title: 'Your Coach has been reading',
     body: n === 1 ? '1 suggestion after this week' : `${n} suggestions after this week`,
     tag: 'coach-proposal', url: '#/coach'
   });
 });
-integrations.start();
-startCadence({ users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent });
-startWarmup();
+const cadenceDeps = { users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent };
+if (SERVERLESS) {
+  coachJobs.setBackgroundHook(p => detach(p));
+  coachJobs.setPersistSetup(() => perRequestSetup());
+} else {
+  integrations.start();
+  startCadence(cadenceDeps);
+  startWarmup();
+}
 
 // node's requestTimeout is one number for every route, and it is half an hour (below) for the
 // sake of one: a video uploaded over a slow uplink. Every other request keeps node's old five
@@ -3731,7 +3845,7 @@ function bodyDeadline(req) {
 // The Capacitor WebView origins of the Android and iOS app.
 const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost']);
 
-const server = http.createServer(async (req, res) => {
+async function onRequest(req, res) {
   bodyDeadline(req);
   // Same-origin (the deployed nginx-proxied web app) never triggers CORS, so this only matters
   // for the paired mobile app calling in from its own WebView origin. It carries no cookie
@@ -3831,7 +3945,8 @@ const server = http.createServer(async (req, res) => {
     console.error(key, e);
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
-});
+}
+const server = http.createServer(onRequest);
 // Node's default of 300 s for a whole request would answer 408 to a 40 MB video on a ~1 Mbit/s
 // uplink. Half an hour covers that; a stalled upload is cut much sooner by its own 60 s idle
 // timer in media.js, a client that never finishes its headers still meets headersTimeout, and
@@ -3842,13 +3957,13 @@ server.headersTimeout = 60000;
 // port that was actually bound: with PORT=0 the OS picks one, and a caller that did not choose it
 // (the tests spawn the server that way, and so does anyone running two instances on one box) has
 // no other way to learn it.
-server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
+if (!SERVERLESS) server.listen(PORT, () => console.log(`gym-api on :${server.address().port} (rpID=${RP_ID}, origin=${ORIGIN})`));
 
 // The server's own command for a locked-out owner or admin (#584, recover.js): asked over a local
 // socket only this process's user can open (admin-socket.js explains why not by editing db.json).
 // One command: a recovery code for a profile named, or picked by id when several share the name.
 const CLI_REQ = { headers: {}, socket: {} };
-startAdminSocket({
+if (!SERVERLESS) startAdminSocket({
   handle: async msg => {
     if (!msg || msg.cmd !== 'recover') return { error: 'unknown command' };
     const id = typeof msg.id === 'string' ? msg.id : null;
@@ -3863,3 +3978,26 @@ startAdminSocket({
     return { ...row(u), code, expires: link.exp };
   }
 });
+
+/* ---------- Vercel (STORAGE=postgres): what api/vercel-entry.js needs ---------- */
+// The profile a request claims to be (the uid in its session token, signature NOT checked here: this
+// only decides which of that profile's files to load; readSession still verifies everything).
+function claimedUid(req) {
+  const auth = req.headers.authorization || '';
+  const token = cookieToken(req) || (auth.startsWith('Bearer ') ? auth.slice(7).trim() : '');
+  const uid = token.split(':')[0];
+  return /^[A-Za-z0-9_-]{1,64}$/.test(uid) ? uid : null;
+}
+// Which rows of PostgreSQL a request loads: the global ones plus the files of its own profile. The
+// admin, watch, cron, trainer and sharing routes look at other profiles too, so they load everything.
+// The gym routes (/api/academia/*) only touch db.json, which is in GLOBAL_SCOPE already.
+function scopeFor(req) {
+  const p = String(req.url || '').split('?')[0];
+  if (p.startsWith('/api/admin/') || p.startsWith('/api/watch/') || p === '/api/cron/tick' || p === '/api/trainer' || p.startsWith('/api/trainer/') || p.startsWith('/api/gym/') || p === '/api/sharing' || p.startsWith('/api/sharing/')) return { ...GLOBAL_SCOPE, all: true };
+  const uid = claimedUid(req);
+  return { ...GLOBAL_SCOPE, like: uid ? ['%' + uid + '%'] : [] };
+}
+const setWaitUntil = fn => { waitUntilFn = fn; };
+// Once per serverless request, after its files are loaded.
+function perRequestSetup() { ensureVapid(); org.reload(); shareLog.reload(); }
+export { onRequest, scopeFor, perRequestSetup, setWaitUntil, GLOBAL_SCOPE, SERVERLESS };

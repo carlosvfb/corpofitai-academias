@@ -20,7 +20,7 @@
  * A grant is 'pending' until the trainer confirms it, then 'active', then 'ended' (by either
  * side). Pausing is never stored: a grant whose trainer left the gym, or whose gym is disabled,
  * simply fails the check in permissions.js, and comes back if the trainer is re-added. */
-import fs from 'node:fs';
+import fs from '../store/fs.js';
 import crypto from 'node:crypto';
 import { atomicWrite } from '../durable.js';
 import { cleanScopes, leadScopes, leadModeOf, sharesNothing } from './scopes.js';
@@ -113,6 +113,8 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
 
   return {
     get: () => org,
+    // Serverless: each request has its own virtual disk, so the copy in memory is read again from it.
+    reload: () => { org = load(); },
     gym, activeGym, staffOf, isFreeTrainer, membership, grant,
     leadMode: LEAD,
 

@@ -24,7 +24,7 @@
  *   is in the caller's own folder, so there is no way to learn whether someone else has a file.
  */
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './store/fs.js';
 import path from 'node:path';
 import { syncDir, syncFile } from './durable.js';
 

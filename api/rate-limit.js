@@ -54,6 +54,8 @@ function boundedMap(maxKeys, rank, keep = () => false) {
     },
     delete: k => m.delete(k),
     entries: () => m.entries(),
+    // STORAGE=postgres: o estado dos limitadores atravessa requisições e instâncias (store/ephemeral.js).
+    load(list) { m.clear(); for (const [k, v] of list) m.set(k, v); },
     get size() { return m.size; }
   };
 }
@@ -117,6 +119,8 @@ export function createBackoff({ free = 5, baseMs = MINUTE, maxMs = 60 * MINUTE, 
     },
     /** A success: the key starts over. */
     clear(key) { map.delete(key); },
+    dump: () => [...map.entries()],
+    load: list => map.load(list),
     sweep() {
       for (const [k, e] of map.entries()) if (!locked(e) && !fresh(e)) map.delete(k);
     },
@@ -139,6 +143,8 @@ export function createWindow({ max = 60, windowMs = MINUTE, maxKeys = 10000, now
     sweep() {
       for (const [k, e] of map.entries()) if (now() - e.start >= windowMs) map.delete(k);
     },
+    dump: () => [...map.entries()],
+    load: list => map.load(list),
     get size() { return map.size; }
   };
 }

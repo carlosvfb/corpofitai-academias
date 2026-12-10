@@ -2,6 +2,7 @@
  * A lista fica em `db.gyms` e é salva pelo mesmo saveDb que guarda os demais dados. */
 import crypto from 'node:crypto';
 import { parseGym, addGym, patchGym, findGym } from './registry.js';
+import { parseApk } from './apk.js';
 
 export function gymRoutes({ json, readBody, requireAdmin, audit, db, saveDb, now = Date.now }) {
   const newId = () => 'g_' + crypto.randomBytes(8).toString('hex');
@@ -44,6 +45,27 @@ export function gymRoutes({ json, readBody, requireAdmin, audit, db, saveDb, now
         audit(req, 'admin.academia.update', { user, msg: out.gym.name });
         json(res, 200, { ok: true, gym: out.gym });
       } catch (err) { fail(res, err); }
+    },
+
+    // O registro do APK da academia (gyms/apk.js). O arquivo já está no Vercel Blob: o painel o enviou
+    // e conferiu antes de chamar aqui. `apk: null` apaga o registro (o painel apaga o arquivo).
+    'POST /api/admin/academias/apk': async (req, res) => {
+      const user = requireAdmin(req, res);
+      if (!user) return;
+      const body = await readBody(req);
+      const id = typeof body?.id === 'string' ? body.id : '';
+      const current = findGym(db().gyms, id);
+      if (!current) return json(res, 404, { error: 'academia não encontrada', code: 'not-found' });
+      const parsed = parseApk(body?.apk === undefined ? undefined : body.apk, { gymId: current.id, now: now(), userId: user.id });
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      const previous = current.apk || null;
+      const { apk: _drop, ...rest } = current;
+      const gym = parsed.value ? { ...rest, apk: parsed.value, updatedAt: now() } : { ...rest, updatedAt: now() };
+      db().gyms = db().gyms.map(g => (g.id === id ? gym : g));
+      saveDb();
+      audit(req, parsed.value ? 'admin.academia.apk' : 'admin.academia.apk.remove', { user, msg: `${current.name}${parsed.value?.version ? ' ' + parsed.value.version : ''}` });
+      // O caminho anterior volta para o painel apagar o arquivo substituído do Blob.
+      json(res, 200, { ok: true, gym, previous });
     }
   };
 }

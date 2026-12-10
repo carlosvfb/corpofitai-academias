@@ -40,7 +40,14 @@ export const cadenceTarget = cfg => `${cfg.provider}|${hostOf(baseUrlFor(cfg.pro
  * @param {object} deps  { users(): [{id}], userNow(tz): {date,hhmm,weekday}, skip?(uid): bool }
  */
 export function startCadence(deps) {
-  const timer = setInterval(() => {
+  const timer = setInterval(() => cadenceOnce(deps), TICK_MS);
+  timer.unref();
+  return timer;
+}
+
+/** One pass of the scheduled reviews: what the timer runs, and what a cron job calls. */
+export function cadenceOnce(deps) {
+  {
     if (!cfgStore.isEnabled() || !cfgStore.isConnected()) return;
     const target = cadenceTarget(cfgStore.load());
     for (const user of deps.users()) {
@@ -85,7 +92,5 @@ export function startCadence(deps) {
         else why(user.id, `${e.code}: ${e.message}`);
       }
     }
-  }, TICK_MS);
-  timer.unref();
-  return timer;
+  }
 }
