@@ -12,6 +12,7 @@ import { MOBILE, shareExport } from '../lib/mobile.js'
 import { offlineBuild } from '../lib/build-caps.js'
 import { syncMedia } from '../lib/media-sync.js'
 import { DEMO } from '../lib/demo.js'
+import { hasGymBrand } from '../lib/app-brand.js'
 import { askAddDeviceData, menuSheet, confirmSheet } from '../sheets.jsx'
 import { ConnectSheet, CfAccessSheet } from '../views/MobileOnboarding.jsx'
 import { passwordOn, openPasswordSignIn } from './PasswordAuth.jsx'
@@ -255,7 +256,8 @@ export function ServerSyncSection({ children }) {
   // "Last synced: 3 minutes ago" goes stale on an open screen; a re-render now and then keeps it true.
   const [, tick] = useState(0)
   useEffect(() => { const iv = setInterval(() => tick(n => n + 1), 30000); return () => clearInterval(iv) }, [])
-  if (!user || !sync) return null
+  // A gym app always syncs with the gym's own server: nothing for a student to look at or change.
+  if (!user || !sync || hasGymBrand()) return null
   const view = connectionView(sync, { online })
   // While everything is fine, a change still in its short debounce is not news; once anything
   // is wrong, how much is waiting is exactly what the person needs.

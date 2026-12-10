@@ -1,5 +1,6 @@
 // openGym Offline (lib/build-caps.js) has no network: no player, no search, no links to embed.
 import { offlineBuild } from './build-caps.js'
+import { baseLang, exerciseSearchName, getLang } from './i18n-core.js'
 
 // Only a video ID crosses into the iframe URL; never embed an arbitrary exercise link.
 export function youtubeId(value) {
@@ -23,13 +24,19 @@ export function youtubeLinks(notes = '') {
     .map(url => [youtubeId(url), url]).filter(([id]) => id)).values()]
 }
 
-// "Watch on YouTube" on every exercise: a plain search for the exercise's English catalogue name
-// plus "form" (a custom exercise searches its own name). No API, no key, nothing embedded: the
+// "Watch on YouTube" on every exercise: a plain search for the exercise's name in the app's
+// language plus a word for good form in it, so a Portuguese app finds Portuguese videos (a custom
+// exercise searches its own name; a language without a word here searches the name alone). No API, no key, nothing embedded: the
 // address is only built here, and only opened after a tap (in the YouTube app where the phone
 // has it). Null when there is no name to search for.
 export function youtubeSearchUrl(ex) {
   if (!ex || ex.missing || offlineBuild()) return null
-  const name = String(ex?.n || '').replace(/\s+/g, ' ').trim().slice(0, 100)
+  const name = String(exerciseSearchName(ex) || ex?.n || '').replace(/\s+/g, ' ').trim().slice(0, 100)
   if (!name) return null
-  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(name + ' form').replace(/%20/g, '+')
+  const lang = getLang()
+  const extra = FORM_WORD[baseLang(lang)] || FORM_WORD[String(lang).split('-')[0]]
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(extra ? name + ' ' + extra : name).replace(/%20/g, '+')
 }
+
+// What "good form" is searched as, per language: the word people put in their own searches.
+const FORM_WORD = { en: 'form', pt: 'execução correta', es: 'técnica', fr: 'technique', it: 'esecuzione', de: 'richtige Ausführung' }

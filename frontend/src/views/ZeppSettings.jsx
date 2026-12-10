@@ -8,6 +8,7 @@ import { Section, Row, Button } from '../components/ui.jsx'
 import { relayLinks, relayPairCode, relayUnlink, relayChanged } from '../lib/watch-relay.js'
 import { remoteAuth } from '../lib/api.js'
 import { appBase } from '../lib/app-base.js'
+import { hasGymBrand } from '../lib/app-brand.js'
 import { fmtAgo } from '../lib/format.js'
 import { copyText } from '../lib/clipboard.js'
 import { useStore } from '../store/useStore.js'
@@ -28,6 +29,8 @@ export function serverAddress (remote = pairedServer(), loc = typeof location !=
 // Not in the Zepp App Store yet (Discord, jag86_ and might1338 looked for it): say so on the page,
 // with the way it installs until then.
 function StoreNote () {
+  // The guide is openGym's, for openGym's watch app: not something a gym app hands its students.
+  if (hasGymBrand()) return null
   return <Section footer={t('openGym isn’t in the Zepp App Store yet. Until it is, the watch app goes on through the Zepp app’s developer mode. The guide walks you through it.')}>
     <Row icon="info" iconTint="var(--blue)" title={t('Install the watch app')} accessory="chevron"
       onClick={() => window.open(ZEPP_INSTALL_DOCS, '_blank', 'noopener,noreferrer')} />

@@ -225,6 +225,15 @@ export function _setDetails(newEnInstr, newEnDescs, newDescs, forLang = lang) {
 // An exercise shown by one of its other names (#903) carries that name everywhere, as typed.
 export const exerciseNameFor = ex => shownNameOf(ex) || exerciseOwnName(ex)
 
+/** The name a web search for the exercise uses ("Watch on YouTube", lib/youtube.js): its
+ * translation in the app's language, even with "English names only" on and never with the
+ * English in parentheses, so the videos found are in the student's language. An exercise the
+ * pack has no entry for, and a custom one, search by their own name. */
+export const exerciseSearchName = ex => {
+  const translated = exerciseNames && ex && exerciseNames[ex.id]
+  return translated ? sentenceCase(translated) : ex?.n || ''
+}
+
 /** The exercise's own name in the active language, whatever other name it is shown by. */
 export const exerciseOwnName = ex => {
   // A language that chose "English names only" sees the canonical catalogue title, not the

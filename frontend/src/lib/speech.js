@@ -14,7 +14,7 @@
 // Speed and pitch are numbers in S (speechRateN, speechPitch, 0.5 to 2, 1 is normal) and sync;
 // `speechRate` (Slow, Normal, Fast) is how an app from before stored the speed, and is still
 // written, rounded to the nearest of the three, for those apps.
-import { MOBILE } from './mobile.js'
+import { nativeShell } from './native-shell.js'
 import { speakNative, hushNative, voicesNative } from './rest-alert.js'
 import { dateLocale } from './i18n-core.js'
 
@@ -56,7 +56,7 @@ export const speechLang = (loc = dateLocale()) => String(loc || 'en-GB').split('
 const webSpeech = () => (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null)
 
 /** Whether anything here can talk: the phone app always can (it falls back to the page if need be). */
-export const speechSupported = () => MOBILE || !!webSpeech()
+export const speechSupported = () => nativeShell() || !!webSpeech()
 
 const normLang = l => String(l || '').replace('_', '-').toLowerCase()
 /** Whether a voice (`lang` as the engine gives it) speaks `lang`: the same language, any region. */
@@ -105,7 +105,7 @@ function speakWeb(text, { lang, rate, pitch, voice }) {
  */
 export async function speak(text, { rate = 1, pitch = 1, voice = '', lang = speechLang(), onSilent = true, queue = true } = {}) {
   if (!text) return false
-  if (MOBILE && await speakNative(text, { lang, rate, pitch, voice, onSilent, flush: !queue })) return true
+  if (nativeShell() && await speakNative(text, { lang, rate, pitch, voice, onSilent, flush: !queue })) return true
   if (!queue) { try { webSpeech()?.cancel() } catch { /* nothing to stop */ } }
   return speakWeb(text, { lang, rate, pitch, voice })
 }
@@ -147,7 +147,7 @@ export function voiceLabel (v, ui = speechLang()) {
  */
 export async function listVoices({ lang = speechLang(), offline = false } = {}) {
   let raw = []
-  if (MOBILE) raw = (await voicesNative()) || []
+  if (nativeShell()) raw = (await voicesNative()) || []
   if (!raw.length) {
     const synth = webSpeech()
     if (synth) raw = (await webVoices(synth)).map(v => ({ id: v.voiceURI || v.name, name: v.name, lang: v.lang, online: v.localService === false }))
@@ -169,6 +169,6 @@ export async function listVoices({ lang = speechLang(), offline = false } = {}) 
 
 /** Stops speaking, and drops what was still waiting to be said. */
 export function hush() {
-  if (MOBILE) hushNative()
+  if (nativeShell()) hushNative()
   try { webSpeech()?.cancel() } catch { /* nothing to stop */ }
 }

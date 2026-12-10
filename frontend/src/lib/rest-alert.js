@@ -16,6 +16,7 @@ import { t } from './i18n-core.js'
 import { argb } from './format.js'
 import { accentPair } from './accent.js'
 import { MOBILE, nativePlatform } from './mobile.js'
+import { nativeShell } from './native-shell.js'
 import { REST_SOUNDS } from './rest-sounds.js'
 
 export const REST_ALERT_ID = 42
@@ -108,7 +109,8 @@ const enqueue = fn => {
 // Anything but the phone app gets null and registers nothing.
 let pluginP = null
 const restPlugin = () => pluginP || (pluginP = (async () => {
-  if (!(await nativePlatform())) return null
+  // A gym app is the web build in the native shell: no phone-build flag, but the same plugin.
+  if (!(MOBILE ? await nativePlatform() : nativeShell())) return null
   const { registerPlugin } = await import('@capacitor/core')
   return { RestAlert: registerPlugin('RestAlert') }
 })().catch(() => null))
@@ -203,7 +205,7 @@ export function toneNative(kind, { onSilent = false, at = 0 } = {}) {
 // `voice`: a voice's id from voicesNative (Settings → Timer alerts → Voice), '' for the default;
 // `pitch` 0.5 to 2. An app from before v1.4.5's voice picker ignores both.
 export function speakNative(text, { lang = '', rate = 1, pitch = 1, voice = '', onSilent = false, flush = false } = {}) {
-  if (!MOBILE || !text) return Promise.resolve(false)
+  if (!nativeShell() || !text) return Promise.resolve(false)
   return restPlugin()
     .then(plugin => (plugin ? plugin.RestAlert.speak({ text: String(text), lang: String(lang || ''), rate: Number(rate) || 1, pitch: Number(pitch) || 1, voice: String(voice || ''), onSilent: onSilent === true, flush: flush === true }).then(() => true) : false))
     .catch(() => false)
@@ -215,7 +217,7 @@ export function speakNative(text, { lang = '', rate = 1, pitch = 1, voice = '', 
  * app from before v1.4.5): lib/speech.js then asks the page's speechSynthesis.
  */
 export function voicesNative() {
-  if (!MOBILE) return Promise.resolve(null)
+  if (!nativeShell()) return Promise.resolve(null)
   return restPlugin()
     .then(plugin => (plugin ? plugin.RestAlert.voices() : null))
     .then(res => (res && Array.isArray(res.voices) ? res.voices.filter(v => v && typeof v.id === 'string') : null))
@@ -224,7 +226,7 @@ export function voicesNative() {
 
 /** Stops whatever the phone is saying. */
 export function hushNative() {
-  if (!MOBILE) return Promise.resolve(false)
+  if (!nativeShell()) return Promise.resolve(false)
   return restPlugin()
     .then(plugin => (plugin ? plugin.RestAlert.hush().then(() => true) : false))
     .catch(() => false)
