@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
-import { MOBILE } from './lib/mobile.js'
+import { MOBILE, NATIVE_SHELL, syncReminder } from './lib/mobile.js'
 import { useStore } from './store/useStore.js'
 import { startMediaSync } from './lib/media-sync.js'
 import { startNativeKeyboard } from './lib/native-keyboard.js'
@@ -26,6 +26,16 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
 // The web build lets people pinch to zoom; on iOS a focused small field must not zoom the page.
 if (!MOBILE) guardFocusZoom()
+// A gym app (the native shell on the web build) has no phone-build persist to reschedule its
+// reminders, so it follows the profile itself: a plan or reminder change reschedules them.
+if (NATIVE_SHELL && !MOBILE) {
+  let tm = null
+  useStore.subscribe((st, prev) => {
+    if (st.S === prev.S) return
+    clearTimeout(tm)
+    tm = setTimeout(() => { syncReminder(useStore.getState().S).catch(() => {}) }, 800)
+  })
+}
 
 // Settings → Look & Home → Motion and Text size, before anything draws.
 applyDisplay()

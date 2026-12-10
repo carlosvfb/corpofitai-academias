@@ -24,7 +24,7 @@ import { exerciseNameText, fmtDur, fmtNum, fmtVol, todayISO, uid } from '../lib/
 import { shownWeight, exUnitOf } from '../lib/ex-unit.js'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import Icon from '../components/Icon.jsx'
-import Glyph, { splitEmoji } from '../components/Glyph.jsx'
+import Glyph from '../components/Glyph.jsx'
 import { Button } from '../components/ui.jsx'
 import { doorFor, finisherMinutes, REINDEER_KG, STRETCH } from './advent-doors.js'
 import { makeGlobe, fitGlobe, stir, stepGlobe, flakeAlpha } from './snow-globe.js'
@@ -721,7 +721,7 @@ function AdventCalendar({ close, initial }) {
     if (doorState(S, day, now) === 'locked') {
       setShake(day)
       vibrate(8)
-      useUI.getState().toast(S.icons === 'emoji' ? t('No peeking 👀') : splitEmoji(t('No peeking 👀')).text)
+      useUI.getState().toast(t('No peeking 👀'))
       return
     }
     setShown(day)

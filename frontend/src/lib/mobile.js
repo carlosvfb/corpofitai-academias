@@ -19,6 +19,11 @@ import { buildCheckinNotifications, checkinNames, reminderOf, CHECKIN_WINDOW_DAY
 
 export const MOBILE = import.meta.env.VITE_MOBILE === '1'
 
+// The gym apps (scripts/gym-apk) are the native shell loading the web build from the server:
+// not the phone build, but Capacitor's bridge and plugins are there, so reminders are local
+// notifications from the phone too, as in the phone build. A browser has no bridge: false.
+export const NATIVE_SHELL = MOBILE || (typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.())
+
 // Some features only make sense on Android. The in-app updater downloads an .apk and hands it
 // to the system package installer — there is no equivalent on iOS (App Store only) or on the
 // web build. On anything but a native Android shell this must stay off.
@@ -279,7 +284,7 @@ export async function syncReminder(S, interactive = false) {
 // listener also covers WebView/browser transitions, and both are harmless on a non-mobile build.
 let reminderSyncStarted = false
 export function initReminderSync(getState) {
-  if (!MOBILE || reminderSyncStarted) return
+  if (!NATIVE_SHELL || reminderSyncStarted) return
   reminderSyncStarted = true
   const resync = () => {
     if (document.visibilityState === 'hidden') return
