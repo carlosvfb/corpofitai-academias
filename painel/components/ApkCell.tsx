@@ -2,7 +2,7 @@
 // O APK de uma academia na lista do super-admin: baixar, enviar (ou substituir) e remover.
 // O arquivo vai do navegador direto ao Vercel Blob privado; o painel só autoriza e registra.
 import { useRef, useState, type FormEvent } from 'react'
-import { upload } from '@vercel/blob/client'
+import { uploadPresigned } from '@vercel/blob/client'
 import { MAX_APK_BYTES, formatBytes, uploadPathFor, type ApkRecord } from '@/lib/apk.ts'
 
 type Props = { gymId: string; gymName: string; apk: ApkRecord | null | undefined; onChange: (message: string) => void; onError: (message: string) => void }
@@ -24,7 +24,9 @@ export default function ApkCell({ gymId, gymName, apk, onChange, onError }: Prop
     if (file.size > MAX_APK_BYTES) return onError(`O APK passa de ${formatBytes(MAX_APK_BYTES)}.`)
     setBusy(true); setProgress(0)
     try {
-      const blob = await upload(uploadPathFor(gymId, file.name), file, {
+      // Nome único por envio: a permissão assinada vale para este caminho exato, então o sufixo vem daqui.
+      const unique = `${file.name.replace(/\.apk$/i, '')}-${Date.now().toString(36)}.apk`
+      const blob = await uploadPresigned(uploadPathFor(gymId, unique), file, {
         access: 'private',
         handleUploadUrl: '/api/apk/upload',
         clientPayload: JSON.stringify({ gymId }),
