@@ -2,6 +2,8 @@
  * `db.gyms`. Cada academia tem marca própria (nome, logo, cores) e um slug estável que identifica o
  * app dela. Nada aqui toca em disco: quem chama guarda a lista no db.json. */
 
+import { APP_NAME_MAX } from './brand.js';
+
 export const STATUSES = ['draft', 'active', 'paused'];
 export const DEFAULT_BRAND = { primary: '#7c5cff', accent: '#22c55e' };
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
@@ -29,6 +31,8 @@ export function parseGym(input, { current = null } = {}) {
     value: {
       name,
       slug,
+      // Nome curto sob o ícone do app (gyms/brand.js); vazio = usa o nome da academia.
+      appName: clean(input.appName, APP_NAME_MAX),
       city: clean(input.city, 60),
       contact: clean(input.contact, 120),
       logoUrl: /^https:\/\//.test(clean(input.logoUrl, 300)) ? clean(input.logoUrl, 300) : '',

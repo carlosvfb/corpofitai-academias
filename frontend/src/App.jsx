@@ -10,6 +10,8 @@ import { bindUI } from './components/ui.jsx'
 import { setWeightDecimals, isoOf } from './lib/format.js'
 import { withWatchForm } from './lib/daily-form.js'
 import { accentValue, applyAccent } from './lib/accent.js'
+import { gymAccentFor } from './lib/gym-brand.js'
+import { useGymBrand } from './lib/use-gym-brand.js'
 import { seasonAccent } from './lib/seasonal.js'
 import { setLang, useLang, baseLang, t } from './lib/i18n.js'
 import { effectiveLang } from './lib/default-lang.js'
@@ -156,6 +158,9 @@ function Shell() {
   const loc = useLocation()
   const navType = useNavigationType()
   const { S, user, ready } = useStore()
+  // The gym this app belongs to (lib/gym-brand.js): its colour while the student keeps the default, its name on the tab.
+  const gymBrand = useGymBrand()
+  useEffect(() => { if (gymBrand?.appName) document.title = gymBrand.appName }, [gymBrand?.appName])
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -219,7 +224,7 @@ function Shell() {
   // A preset key, or the user's own colour as '#rrggbb' (lib/accent.js), already checked. A
   // seasonal theme's colours stand in for it while that theme shows, and only when chosen
   // (Settings → Look & Home → Seasonal themes); the saved accent itself is never touched.
-  const accent = seasonAccent(S) || accentValue(S)
+  const accent = seasonAccent(S) || gymAccentFor(S, gymBrand) || accentValue(S)
   useEffect(() => { applyPrefs(S.theme, accent) }, [S.theme, accent])
   // Settings → Icons: openGym's own or the emoji (components/Glyph.jsx, index.css .glyph).
   useEffect(() => { document.documentElement.dataset.icons = S.icons === 'emoji' ? 'emoji' : 'opengym' }, [S.icons])

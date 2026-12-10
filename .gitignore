@@ -61,3 +61,6 @@ frontend/ios/App/WatchCore/.build/
 # The licence allows only 180 px files in the repository, and this project does not publish them.
 catalogue/media/
 frontend/public/exercise-media/
+
+# Per-gym APKs (scripts/gym-apk/build.mjs)
+dist-apk/

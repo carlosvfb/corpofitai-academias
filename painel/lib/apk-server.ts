@@ -3,7 +3,7 @@ import 'server-only'
 import { apiFetch, getMe, readApiSession } from './session.ts'
 import type { ApkRecord } from './apk.ts'
 
-export type AdminGym = { id: string; slug: string; name: string; apk?: ApkRecord | null }
+export type AdminGym = { id: string; slug: string; name: string; logoUrl?: string; apk?: ApkRecord | null }
 
 /** O Blob está ligado a este projeto? Sem ele não há onde guardar o APK. */
 export const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)
@@ -30,4 +30,12 @@ export async function saveApkRecord(session: string, gymId: string, apk: Omit<Ap
   const body = await res.json().catch(() => ({})) as { error?: string; gym?: AdminGym; previous?: ApkRecord | null }
   if (!res.ok) return { ok: false as const, status: res.status, error: body.error || 'A API recusou o registro do APK.' }
   return { ok: true as const, gym: body.gym as AdminGym, previous: body.previous || null }
+}
+
+/** Atualiza campos da academia na API (ex.: o endereço do logo). A API valida tudo de novo. */
+export async function updateGym(session: string, gymId: string, patch: Record<string, unknown>) {
+  const res = await apiFetch('/api/admin/academias/update', { method: 'POST', session, body: JSON.stringify({ ...patch, id: gymId }) })
+  const body = await res.json().catch(() => ({})) as { error?: string; gym?: AdminGym }
+  if (!res.ok) return { ok: false as const, status: res.status, error: body.error || 'A API recusou a alteração da academia.' }
+  return { ok: true as const, gym: body.gym as AdminGym }
 }

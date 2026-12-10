@@ -7,13 +7,14 @@ import { call } from '@/lib/client.ts'
 import { GYM_STATUS } from '@/lib/labels.ts'
 import type { ApkRecord } from '@/lib/apk.ts'
 import ApkCell from '@/components/ApkCell.tsx'
+import BrandCell from '@/components/BrandCell.tsx'
 
 type Gym = {
-  id: string; slug: string; name: string; city: string; contact: string; status: string; demo?: boolean
+  id: string; slug: string; name: string; appName?: string; logoUrl?: string; city: string; contact: string; status: string; demo?: boolean
   brand: { primary: string; accent: string }; apk?: ApkRecord | null
 }
 
-const EMPTY = { name: '', slug: '', city: '', contact: '', primary: '#d4ff3a', accent: '#3ddc84' }
+const EMPTY = { name: '', appName: '', slug: '', city: '', contact: '', primary: '#d4ff3a', accent: '#3ddc84' }
 const STATUS_BADGE: Record<string, string> = { active: 'badge-ok', draft: 'badge-warn', paused: 'badge-bad' }
 
 export default function AdminAcademias() {
@@ -33,7 +34,7 @@ export default function AdminAcademias() {
     setBusy(true); setError(''); setNotice('')
     try {
       const r = await call<{ gym: Gym }>('/api/admin/academias', {
-        name: form.name, slug: form.slug || undefined, city: form.city, contact: form.contact,
+        name: form.name, appName: form.appName, slug: form.slug || undefined, city: form.city, contact: form.contact,
         brand: { primary: form.primary, accent: form.accent }
       })
       setNotice(`Academia "${r.gym.name}" cadastrada em /academias/${r.gym.slug}.`)
@@ -84,6 +85,11 @@ export default function AdminAcademias() {
                   ))}
                   <Link className="btn btn-sm btn-primary" style={{ display: 'inline-grid', placeItems: 'center' }} href={`/academias/${g.slug}`}>Abrir painel</Link>
                 </div>
+                <BrandCell
+                  key={`brand-${g.id}-${g.logoUrl || ""}`} gym={g}
+                  onChange={msg => { setError(""); setNotice(msg); load() }}
+                  onError={msg => { setNotice(""); setError(msg) }}
+                />
                 <ApkCell
                   gymId={g.id} gymName={g.name} apk={g.apk}
                   onChange={msg => { setError(''); setNotice(msg); load() }}
@@ -98,6 +104,7 @@ export default function AdminAcademias() {
           <h2 id="nova-academia" className="display">Nova academia</h2>
           <form onSubmit={create}>
             <div className="field"><label htmlFor="g-name">Nome</label><input id="g-name" className="input" required maxLength={60} value={form.name} onChange={set('name')} /></div>
+            <div className="field"><label htmlFor="g-appname">Nome sob o ícone do app (opcional)</label><input id="g-appname" className="input" maxLength={30} placeholder="usa o nome da academia" value={form.appName} onChange={set('appName')} /></div>
             <div className="field"><label htmlFor="g-slug">Endereço (opcional)</label><input id="g-slug" className="input" maxLength={40} placeholder="gerado a partir do nome" value={form.slug} onChange={set('slug')} /></div>
             <div className="form-row">
               <div className="field"><label htmlFor="g-city">Cidade</label><input id="g-city" className="input" maxLength={60} value={form.city} onChange={set('city')} /></div>

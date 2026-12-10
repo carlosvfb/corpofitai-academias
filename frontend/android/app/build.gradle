@@ -117,6 +117,17 @@ android {
     }
 }
 
+// ---- One gym's own app (scripts/gym-apk/build.mjs) ----
+// With -PgymAppId the release build becomes that gym's app: its own id (each gym installs as a
+// separate app), a version code that grows on every build, and the gym's name, colour, icon and
+// splash from the resource folder -PgymRes, laid over main's. Without it nothing here changes.
+if (project.hasProperty('gymAppId')) {
+    android.defaultConfig.applicationId = project.property('gymAppId')
+    android.defaultConfig.versionCode = project.property('gymVersionCode') as int
+    android.defaultConfig.versionName = project.property('gymVersionName')
+    android.sourceSets.release.res.srcDirs += [project.property('gymRes')]
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

@@ -7,6 +7,7 @@ import { DEMO, REPO } from '../lib/demo.js'
 import { guestAllowed } from '../lib/guest.js'
 import { useState, useRef, useEffect } from 'react'
 import BrandLogo from '../components/BrandLogo.jsx'
+import { useGymBrand } from '../lib/use-gym-brand.js'
 import LanguageChip from '../components/LanguageChip.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
 import { askAddDeviceData } from '../sheets.jsx'
@@ -70,6 +71,7 @@ function RegisterSheet({ close }) {
 
 export default function Login() {
   const { setUser, adoptProfile, setGuest } = useStore()
+  const gym = useGymBrand()
   const config = useStore(s => s.config)
   const canGuest = guestAllowed(config)
   const pwOn = passwordOn(config)
@@ -102,7 +104,12 @@ export default function Login() {
     {/* #1037: the language before anything else, in the corner where it stays out of the way. */}
     <LanguageChip />
     {/* The official lockup (assets/logo), not an icon from the app's set. */}
-    <h1 style={{ margin: '0 0 10px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>
+    {gym
+      ? <h1 style={{ margin: '0 0 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, fontSize: 22 }}>
+          {gym.logoUrl && <img src={gym.logoUrl} alt='' width={72} height={72} style={{ borderRadius: 18, objectFit: 'cover' }} />}
+          {gym.name || gym.appName}
+        </h1>
+      : <h1 style={{ margin: '0 0 10px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>}
   </>
   const wrap = { display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '78vh', textAlign: 'center' }
 
