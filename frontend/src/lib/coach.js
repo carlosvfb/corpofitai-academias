@@ -413,13 +413,22 @@ export function defaultTrainingDays(count) {
   return [...DEFAULT_DAYS[Math.min(7, Math.max(1, Number.isFinite(n) ? n : 3)) - 1]]
 }
 
+/** Every goal the intake picked, main one first: `goals` (several may be picked), or the single
+ * `goal` a profile from before that holds. */
+export function goalsOf(p) {
+  const list = Array.isArray(p?.goals) ? p.goals.filter(g => typeof g === 'string' && g) : []
+  return list.length ? [...new Set(list)] : p?.goal ? [p.goal] : []
+}
+
+const GOAL_LINE = { strength: 'Get stronger', muscle: 'Build muscle', general: 'General fitness', fatloss: 'Lose fat', endurance: 'Endurance' }
+
 /** The questionnaire, as the lines the chat shows back to the user. */
 export function profileLines(p) {
   if (!p) return []
-  const goal = { strength: 'Get stronger', muscle: 'Build muscle', general: 'General fitness', fatloss: 'Lose fat', endurance: 'Endurance' }[p.goal]
+  const goals = goalsOf(p).map(g => GOAL_LINE[g]).filter(Boolean)
   const exp = { new: 'New to lifting', returning: 'Coming back after a break', regular: 'Training regularly' }[p.experience]
   const lines = []
-  if (goal) lines.push(t(goal))
+  goals.forEach(g => lines.push(t(g)))
   if (exp) lines.push(t(exp))
   if (p.daysPerWeek) lines.push(tn('1 day a week', '{0} days a week', p.daysPerWeek))
   if (p.sessionMin) lines.push(t('{0} min per session', p.sessionMin))

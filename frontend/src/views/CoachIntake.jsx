@@ -15,7 +15,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { DAYN } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
-import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
+import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays, goalsOf } from '../lib/coach.js'
 import { requestPlan, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
 import { consentTarget, allowAi } from '../lib/coach-consent.js'
 import { OptionalRows } from '../components/CoachSees.jsx'
@@ -89,7 +89,7 @@ export default function CoachIntake() {
 
   const key = STEPS[step]
   const last = step === STEPS.length - 1
-  const canNext = key === 'goal' ? !!p.goal : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
+  const canNext = key === 'goal' ? goalsOf(p).length > 0 : key === 'experience' ? !!p.experience : key === 'length' ? p.sessionMin >= 10 : true
   const optional = ['equipment', 'limits', 'extras'].includes(key)
 
   const next = () => (last ? finish() : setStep(step + 1))
@@ -168,7 +168,14 @@ export default function CoachIntake() {
         <h1 className="ob-h">{t('What are you training for?')}</h1>
         <p className="ob-p">{t('The Coach builds the whole plan around this.')}</p>
         <div className="ob-choices">
-          {GOALS.map(([v, text, icon]) => { const [title, sub] = text(); return <Choice key={v} on={p.goal === v} icon={icon} title={title} sub={sub} onClick={() => set({ goal: v })} /> })}
+          {/* Several goals may be picked (more muscle and better fitness, say): `goals` in the order
+              picked, and `goal` stays the first, the main one, for everything that reads only one. */}
+          {GOALS.map(([v, text, icon]) => {
+            const [title, sub] = text()
+            const picked = goalsOf(p)
+            const toggle = () => { const goals = picked.includes(v) ? picked.filter(g => g !== v) : [...picked, v]; set({ goals, goal: goals[0] || null }) }
+            return <Choice key={v} on={picked.includes(v)} icon={icon} title={title} sub={sub} onClick={toggle} />
+          })}
         </div>
       </>}
 

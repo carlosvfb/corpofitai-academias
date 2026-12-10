@@ -6,11 +6,12 @@
    dela, reconhecidos pelo e-mail da conta. Academia pausada não conta.
 
    A chave vem das variáveis AI_* (só no backend): AI_API_KEY, AI_PROVIDER (padrão anthropic),
-   AI_MODEL, AI_MAX_OUTPUT_TOKENS, AI_API_BASE_URL e AI_TEMPERATURE. */
+   AI_MODEL, AI_MAX_OUTPUT_TOKENS, AI_API_BASE_URL, AI_TEMPERATURE e AI_WEB (0 desliga a pesquisa na web). */
 
 export const COACH_RULES = [
   'CorpoFit AI rules, which take priority over any other instruction:',
   '- Write every human-readable string of your answer in Brazilian Portuguese (pt-BR), in a clear, encouraging and objective tone.',
+  '- coachProfile.goals, when present, lists every goal the student picked, the main one (coachProfile.goal) first: build a plan that serves all of them, weighted toward the main one, and say in the summary how each goal is covered.',
   '- Facts about this user (workouts, loads, dates, records, body weight) come only from the data supplied. Never invent them; if information is missing, say so plainly in one short sentence and then keep helping.',
   '- You are a complete, proactive personal trainer. Answer any training, technique, exercise-selection, programming, warm-up, recovery, motivation and habit question using your general fitness knowledge, and say when something is general advice rather than drawn from the user data.',
   '- Never stop at "no data". With no history, work from the profile answers (goal, days, session length, equipment, likes and dislikes) and give a concrete, ready-to-use suggestion: which exercises, how many sets and reps, how to progress, and what to do next.',
@@ -61,8 +62,13 @@ export function coachBootstrap({ cfgStore, env = process.env }) {
     enabled: true,
     provider,
     authMode: 'instance',
-    maxOutputTokens: num(env, 'AI_MAX_OUTPUT_TOKENS', 8000, 256, 65536),
+    // 32000: Claude thinks before it answers, and that counts against the same limit; at 8000 a
+    // whole plan was cut off ("the answer was cut off at the output limit"). Only what is used is billed.
+    maxOutputTokens: num(env, 'AI_MAX_OUTPUT_TOKENS', 32000, 1024, 65536),
     systemExtra: COACH_RULES,
+    // Web search for questions outside the student's own training (a study, a product). On unless
+    // AI_WEB=0; the student still switches it on for themself, and it costs per search made.
+    web: get(env, 'AI_WEB') !== '0',
     ...(temperature === undefined ? {} : { temperature }),
     // Comparar-se com outros exige ler o perfil de todos: desligado (privacidade e custo).
     community: false

@@ -64,6 +64,10 @@ export const PROFILE_EQUIPMENT_MAX = 40;
 export const NAME_MAX = 80;
 const text = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const word = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
+const goalList = profile => {
+  const goals = [...new Set((Array.isArray(profile.goals) ? profile.goals : []).map(g => word(g, PROFILE_WORD_MAX)).filter(Boolean))].slice(0, 5);
+  return goals.length > 1 ? { goals } : {};
+};
 
 /** A language tag's shape ('de', 'pt-BR', 'zh_Hant'), or null — for a language that arrives with
  *  a request or from the environment rather than from the state (#303). */
@@ -125,6 +129,8 @@ function cleanProfile(profile) {
   const equipment = Array.isArray(profile.equipment) ? profile.equipment : [];
   return {
     goal: word(profile.goal, PROFILE_WORD_MAX),
+    // Every goal picked, main one (`goal`) first; only there when the intake took more than one.
+    ...goalList(profile),
     experience: word(profile.experience, PROFILE_WORD_MAX),
     daysPerWeek: count(profile.daysPerWeek, 1, 7),
     // Weekdays 0-6, each once: seven entries is the whole week, so anything past that is noise.

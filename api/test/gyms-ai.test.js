@@ -68,6 +68,16 @@ test('the platform key turns the coach on with Claude, the Brazilian rules and t
   assert.equal(store.decrypt(cfg.auth.anthropic.data).token, 'sk-test');
 });
 
+test('web search is on and a whole plan fits the output limit, unless the environment says otherwise', () => {
+  const store = fakeStore();
+  coachBootstrap({ cfgStore: store, env: { AI_API_KEY: 'sk-test' } });
+  assert.equal(store.load().web, true);
+  assert.equal(store.load().maxOutputTokens, 32000);
+  coachBootstrap({ cfgStore: store, env: { AI_API_KEY: 'sk-test', AI_WEB: '0', AI_MAX_OUTPUT_TOKENS: '12000' } });
+  assert.equal(store.load().web, false);
+  assert.equal(store.load().maxOutputTokens, 12000);
+});
+
 test('nothing is written again while the settings stay the same', () => {
   const store = fakeStore();
   coachBootstrap({ cfgStore: store, env: { AI_API_KEY: 'sk-test' } });

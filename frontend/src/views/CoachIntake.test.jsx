@@ -404,6 +404,22 @@ describe('CoachIntake — moving around', () => {
 })
 
 describe('CoachIntake — the answers themselves', () => {
+  it('takes several goals: each tap adds or removes one, and the first picked stays the main goal', () => {
+    mount(); walkTo('Your goal')
+    tap('.ob-choice', 'Build muscle')
+    tap('.ob-choice', 'General fitness')
+    expect(all('.ob-choice').filter(b => b.classList.contains('on'))).toHaveLength(2)
+    tap('.ob-choice', 'Build muscle')                     // a second tap takes it back out
+    expect(all('.ob-choice').filter(b => b.classList.contains('on'))).toHaveLength(1)
+    expect(footBtn().disabled).toBe(false)
+    tap('.ob-choice', 'General fitness')                  // none picked: Continue waits again
+    expect(footBtn().disabled).toBe(true)
+    tap('.ob-choice', 'Lose fat')
+    tap('.ob-choice', 'Build muscle')
+    walkTo('Almost there')
+    cont()
+    expect(mocks.S.coach.profile).toMatchObject({ goal: 'fatloss', goals: ['fatloss', 'muscle'] })
+  })
   it('preferred days toggle off and back on, and stay in weekday order', () => {
     mount(); walkTo('Schedule')
     // The count and the weekdays are two labelled groups (owner, TestFlight: they read as one list).
@@ -603,6 +619,7 @@ describe('CoachIntake — the editor behind ?edit=1', () => {
     editing(PROFILE)
     mount(); walkTo('Your goal')
     tap('.ob-choice', 'Endurance')
+    tap('.ob-choice', 'Get stronger')                   // goals add up now: take the old one out
     walkTo('Almost there'); cont()
 
     expect(requestPlan).not.toHaveBeenCalled()
