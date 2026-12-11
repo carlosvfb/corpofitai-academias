@@ -127,3 +127,14 @@ describe('the Strava card (#478)', () => {
     expect(cardState('strava', { ...u, offered: ['strava'], server: { connections: [{ provider: 'strava', status: 'attention' }] } })).toEqual({ status: 'attention', action: 'manage' })
   })
 })
+
+describe('a gym app', () => {
+  it('leaves out backups, the calendar feed, AI, MCP and sister apps, and keeps the rest', () => {
+    const ctx = { user: { id: 'u' }, tokens: true, calendar: {}, coach: true, mobile: true, platform: 'android', health: {}, offered: [], gymBrand: true }
+    const ids = directory(ctx).flatMap(c => c.cards.map(x => x.id))
+    for (const off of ['webdav', 'calendar', 'coach', 'mcp', 'opennutrition']) expect(ids).not.toContain(off)
+    expect(ids).toContain('files')
+    const plain = directory({ ...ctx, gymBrand: false }).flatMap(c => c.cards.map(x => x.id))
+    expect(plain).toContain('webdav')
+  })
+})

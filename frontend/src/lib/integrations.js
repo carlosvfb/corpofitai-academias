@@ -195,11 +195,15 @@ export function cardState(id, ctx) {
 // The module (lib/modules.js) a card belongs to: with it off, the card is not in the directory.
 export const CARD_MODULE = { 'apple-health': 'health', 'health-connect': 'health', webhook: 'integrations', mcp: 'integrations', calendar: 'integrations', strava: 'integrations', coach: 'coach', opennutrition: 'integrations' }
 
+// A gym's app (lib/app-brand.js): no own backups or calendar feed, no AI or MCP connection (the gym
+// switches its AI on in the panel) and no sister apps; the gym's student keeps health and imports.
+export const GYM_OFF_CARDS = ['webdav', 'calendar', 'coach', 'mcp', 'opennutrition']
+
 /** The directory for this device: categories with their visible cards, empty ones left out.
  *  `ctx.mod(id)` says whether a module is on (absent: all on). */
 export function directory(ctx) {
   // openGym Offline (lib/build-caps.js): only what works without a network (the health store, files).
-  const net = new Set(ctx.offline ? OFFLINE_OFF_CARDS : [])
+  const net = new Set([...(ctx.offline ? OFFLINE_OFF_CARDS : []), ...(ctx.gymBrand ? GYM_OFF_CARDS : [])])
   return CATEGORIES.map(cat => ({
     ...cat,
     cards: CARDS.filter(c => c.cat === cat.id && !net.has(c.id) && !(CARD_MODULE[c.id] && ctx.mod && !ctx.mod(CARD_MODULE[c.id]))).map(c => ({ ...c, state: cardState(c.id, ctx) })).filter(c => c.state),
