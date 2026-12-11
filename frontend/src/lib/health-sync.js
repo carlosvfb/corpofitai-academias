@@ -17,12 +17,15 @@
 // the workouts of the last day and the weigh-ins since the last read (30 days the first time), so
 // no background or history permission is asked for. What it decides is in lib/health-read.js.
 //
-// The web build never gets here (MOBILE is a build-time flag).
+// A plain browser never gets here: only the phone build or a gym app (nativeShell, lib/native-shell.js).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate, mergeBodyComp } from './health-read.js'
 import { mergeVitals } from './vitals.js'
 import { mergeHealthActivities } from './activities.js'
 import { isoOf } from './format.js'
-import { MOBILE, nativePlatform, readJsonFile, writeJsonFile } from './mobile.js'
+import { nativePlatform, readJsonFile, writeJsonFile } from './mobile.js'
+// Inside the native app: the phone build, or a gym's app (scripts/gym-apk) where the web build runs
+// in the native shell and Health Connect / Apple Health are there through Capacitor's bridge.
+import { nativeShell } from './native-shell.js'
 import { healthRecords, planSync, writtenIds, goneIds } from './health-connect.js'
 import { isOn } from './modules.js'
 import { exerciseNameFor } from './i18n-core.js'
@@ -64,7 +67,7 @@ const saveHealth = h => { cached = h; return writeJsonFile(HEALTH_FILE, h) }
 
 /** { status: 'available' | 'update' | 'missing' | 'unsupported', granted, platform } */
 export async function healthStatus() {
-  if (!MOBILE) return { status: 'unsupported', granted: false, platform: null }
+  if (!nativeShell()) return { status: 'unsupported', granted: false, platform: null }
   try {
     const p = await plugin()
     if (!p) return { status: 'unsupported', granted: false, platform: null }
@@ -101,7 +104,7 @@ const told = h => { listeners.forEach(cb => { try { cb(h) } catch { /* a closed 
  * Health Connect refused (the user took the permission back), 'unavailable' when it is gone.
  */
 export function syncHealth(S) {
-  if (!MOBILE) return Promise.resolve(null)
+  if (!nativeShell()) return Promise.resolve(null)
   // Not read yet: initHealthSync reads it at launch and syncs then, which covers a save made
   // before that; the save path itself never waits on the file.
   if (!cached || !cached.on) return Promise.resolve(cached)
@@ -235,7 +238,7 @@ export async function disableHealth({ removeWritten = false } = {}) {
 // permission the user granted again in Health Connect's own settings, is picked up then.
 let started = false
 export function initHealthSync(getState, apply = null) {
-  if (!MOBILE || started) return
+  if (!nativeShell() || started) return
   started = true
   applyRef = apply
   import('@capacitor/app').then(({ App }) => {
@@ -340,7 +343,7 @@ export async function disableRead(kind) {
  * `force`). The log changes only when something new came in.
  */
 export function readHealth(getState, { force = false, now = Date.now(), apply = null } = {}) {
-  if (!MOBILE || !cached || !anyRead(cached)) return Promise.resolve(cached)
+  if (!nativeShell() || !cached || !anyRead(cached)) return Promise.resolve(cached)
   if (!isOn(getState?.(), 'health')) return Promise.resolve(cached)   // paused with the Health module
   if (readRunning) return readRunning
   readRunning = readOnce(getState, force, now, apply || applyRef).finally(() => { readRunning = null })

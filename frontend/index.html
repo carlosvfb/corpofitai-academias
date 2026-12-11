@@ -84,6 +84,9 @@
 <style>
   #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#0c0e12;transition:opacity .22s ease-out}
   #boot.out{opacity:0;pointer-events:none}
+  #boot .gym-logo{width:min(56vw,240px);max-height:40vh;object-fit:contain;animation:boot-logo .5s ease-out both, boot-breathe-logo 1.8s ease-in-out .6s infinite}
+  @keyframes boot-logo{from{opacity:0;transform:scale(.94)}}
+  @keyframes boot-breathe-logo{50%{opacity:.7}}
   #boot svg{width:112px;height:auto;overflow:visible}
   #boot rect,#boot ellipse{transform-box:fill-box;transform-origin:center}
   #boot .bar{animation:boot-bar .32s cubic-bezier(.3,.7,.4,1) both}
@@ -121,6 +124,30 @@
     </g>
   </svg>
 </div>
+<script>
+  // A gym's app (scripts/gym-apk, ?academia=slug, or a gym brand already stored by lib/gym-brand.js):
+  // the boot screen shows the gym's logo on white, as its native splash does, never openGym's
+  // barbell. First start, before the brand is stored: plain white, no logo.
+  (function () {
+    try {
+      var brand = null;
+      try { brand = JSON.parse(localStorage.getItem('corpofit_gym_brand_v1') || 'null'); } catch (e) {}
+      var gym = /[?&]academia=[a-z0-9-]+/.test(location.search) || (brand && brand.slug);
+      if (!gym) return;
+      var b = document.getElementById('boot');
+      b.style.background = '#ffffff';
+      b.innerHTML = '';
+      var logo = brand && typeof brand.logoUrl === 'string' && /^https:\/\//.test(brand.logoUrl) ? brand.logoUrl : '';
+      if (brand && brand.appName) document.title = brand.appName;
+      if (!logo) return;
+      var img = document.createElement('img');
+      img.src = logo; img.alt = '';
+      img.className = 'gym-logo';
+      img.onerror = function () { img.remove(); };
+      b.appendChild(img);
+    } catch (e) {}
+  })();
+</script>
 <div id="root"></div>
 <script type="module" src="/src/main.jsx"></script>
 </body>

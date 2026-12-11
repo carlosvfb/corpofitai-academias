@@ -7,6 +7,7 @@ import { t } from '../lib/i18n.js'
 import { api, appBase } from '../lib/api.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
+import { nativeShell } from '../lib/native-shell.js'
 import { fmtAgo } from '../lib/format.js'
 import { copyText } from '../lib/clipboard.js'
 import { platformNow } from '../lib/platform-now.js'
@@ -56,7 +57,7 @@ export function useServerIntegrations(on) {
 function useHealth() {
   const [h, setH] = useState(null)
   useEffect(() => {
-    if (!MOBILE) return
+    if (!nativeShell()) return
     let gone = false
     Promise.all([healthStatus(), loadHealth()]).then(([s, f]) => { if (!gone) setH({ ...f, status: s?.status, platform: s?.platform }) }).catch(() => {})
     const off = onHealthChange(f => { if (!gone) setH(prev => ({ ...(prev || {}), ...f })) })
@@ -124,7 +125,8 @@ export default function IntegrationsPage({ android = false, ios = false }) {
   const offered = config?.integrations?.providers || []
   const server = useServerIntegrations(!!user && !DEMO && offered.length > 0)
   const health = useHealth()
-  const platform = MOBILE ? (ios ? 'ios' : android ? 'android' : health?.platform || platformNow()) : null
+  const native = nativeShell()
+  const platform = native ? (ios ? 'ios' : android ? 'android' : health?.platform || platformNow()) : null
   const S = useStore(s => s.S)
   const webdav = useWebdavConfig()
   const nutrition = useNutritionLink()
@@ -136,7 +138,7 @@ export default function IntegrationsPage({ android = false, ios = false }) {
   useEffect(() => { if (tokens) getCalendar().then(setCalendarState).catch(() => {}) }, [tokens])
   const ctx = {
     offline: offlineBuild(), gymBrand, webdav, tokens, calendar, nutrition,
-    mobile: MOBILE, platform, user, demo: DEMO, admin: !!user?.admin, health, server: server.data, offered,
+    mobile: native, platform, user, demo: DEMO, admin: !!user?.admin, health, server: server.data, offered,
     mod: id => isOn(S, id),
     coach: coachAvailable(config, user, { demo: DEMO }), coachMode: coachLocal?.mode === 'server' || coachLocal?.mode === 'byok' ? coachLocal.mode : null,
   }

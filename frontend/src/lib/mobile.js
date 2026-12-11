@@ -43,7 +43,8 @@ export async function isAndroid() {
 // 'android' or 'ios' inside the phone app, null anywhere else: for what both native shells do,
 // each its own way (the rest alert: RestAlertPlugin.java and RestAlertPlugin.swift).
 export async function nativePlatform() {
-  if (!MOBILE) return null
+  // The phone build, or a gym's app: the web build inside the native shell (lib/native-shell.js).
+  if (!MOBILE && !(typeof window !== 'undefined' && window.Capacitor?.isNativePlatform?.())) return null
   try {
     const { Capacitor } = await import('@capacitor/core')
     const p = Capacitor.getPlatform()
