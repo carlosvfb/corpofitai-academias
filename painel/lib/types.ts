@@ -5,5 +5,5 @@ export type Payment = { id: string; studentId: string; amountCents: number; meth
 export type PeriodRow = { studentId: string; name: string; paid: boolean; payment: Payment | null }
 export type Plan = { id: string; name: string; priceCents: number; active: boolean }
 export type Equipment = { id: string; name: string; status: string }
-export type Entry = { id: string; studentId: string; name: string; at: number; allowed: boolean; reason: string }
+export type Entry = { id: string; studentId: string; name: string; at: number; allowed: boolean; reason: string; via?: 'qr' }
 export type StaffRow = { userId: string; role: string; name: string }

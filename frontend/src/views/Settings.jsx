@@ -483,7 +483,8 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   })
 
   /* ---------------- what the pages and the search need to know about this device ---------------- */
-  const nfcOK = useNfcSupported()
+  // NFC stickers point at one exercise while a gym machine serves several: not in a gym's app.
+  const nfcOK = useNfcSupported() && !hasGymBrand()
   const canVibrate = vibrateSupported()
   const ctx = {
     user, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
@@ -1453,11 +1454,14 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           {user.admin && <Row icon="crown" iconTint="var(--indigo)" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} />}
           {pageVisible('trainer', ctx) && <Row icon="personCircle" iconTint="var(--acc)" title={t('Trainer & gym')} subtitle={t('Who sees what of your training')} accessory="chevron" onClick={() => nav('/settings/trainer')} />}
           {pageVisible('trainer', ctx) && showsDashboard(config) && <Row icon="clipboard" iconTint="var(--orange)" title={t('Trainer dashboard')} subtitle={t('The people you train, and how they are doing')} accessory="chevron" onClick={() => nav('/trainer')} />}
-          <PasskeysRow state={passkeys.st} changed={credsChanged} />
-          <OidcRow state={passkeys.st} changed={credsChanged} />
-          <DeviceLinkRow state={passkeys.st} />
-          <Row icon="qr" iconTint="var(--blue)" title={t('Pair the mobile app')} subtitle={t('Connect the openGym app on your phone to this account.')} accessory="chevron"
-            onClick={() => useUI.getState().openSheet(close => <PairSheet close={close} />)} />
+          {/* A gym's own app signs in with a password only: no passkeys, no openGym phone app to pair. */}
+          {!hasGymBrand() && <>
+            <PasskeysRow state={passkeys.st} changed={credsChanged} />
+            <OidcRow state={passkeys.st} changed={credsChanged} />
+            <DeviceLinkRow state={passkeys.st} />
+            <Row icon="qr" iconTint="var(--blue)" title={t('Pair the mobile app')} subtitle={t('Connect the openGym app on your phone to this account.')} accessory="chevron"
+              onClick={() => useUI.getState().openSheet(close => <PairSheet close={close} />)} />
+          </>}
           {pwOn && <PasswordRow version={credsV} />}
           <Row icon="signOut" iconTint="var(--red)" title={t('Sign out')} danger onClick={signOutHere} />
           <Row icon="shield" iconTint="var(--red)" title={t('Sign out everywhere')} subtitle={t('Ends this profile’s sessions on all your devices.')} danger onClick={signOutEverywhere} />

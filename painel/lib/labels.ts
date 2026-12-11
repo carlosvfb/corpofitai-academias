@@ -26,7 +26,10 @@ export const ENTRY_REASON: Record<string, string> = {
   cancelled: 'Matrícula cancelada',
   suspended: 'Matrícula suspensa',
   'not-active': 'Matrícula ainda não ativa',
-  unpaid: 'Mensalidade do mês em aberto'
+  unpaid: 'Mensalidade do mês em aberto',
+  'invalid-qr': 'QR inválido ou de outra academia',
+  'expired-qr': 'QR vencido: peça para abrir a tela de entrada de novo',
+  'reused-qr': 'Este QR já foi usado'
 }
 
 export const ROLE: Record<string, string> = { admin: 'Administrador', manager: 'Gerente', reception: 'Recepção' }

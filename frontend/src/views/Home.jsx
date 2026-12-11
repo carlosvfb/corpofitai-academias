@@ -39,7 +39,7 @@ import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
-import { appName } from '../lib/app-brand.js'
+import { appName, hasGymBrand } from '../lib/app-brand.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
 export default function Home() {
@@ -283,7 +283,7 @@ export default function Home() {
       // arrival at the gym; folds away per user via the "Gym check-in" switch in Settings.
       { id: 'checkin', node: on('checkin') && (
         <div className="card tap-host checkin-card">
-          <CardHead icon="qr" tint="var(--blue)" eyebrow={t('At the gym')} title={t('Check in')} open={{ onClick: () => nav('/checkin') }}
+          <CardHead icon="qr" tint="var(--blue)" eyebrow={t('At the gym')} title={hasGymBrand() ? 'Entrada' : t('Check in')} open={{ onClick: () => nav('/checkin') }}
             action={<Icon name="chevronRight" className="chev" />} />
         </div>
       ) },

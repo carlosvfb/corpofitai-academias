@@ -16,6 +16,18 @@ import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
+// A gym's own app: the student's first access, by the e-mail the reception registered
+// (components/PasswordAuth.jsx). pt-BR only, like every gym app.
+function FirstAccessSheet({ close, gym }) {
+  const [name, setName] = useState('')
+  const [code, setCode] = useState('')
+  return <>
+    <h3>Primeiro acesso</h3>
+    <div className="muted small" style={{ marginBottom: 14 }}>Para alunos da academia. Use o e-mail que você passou na recepção e crie sua senha.</div>
+    <PasswordRegisterForm close={close} inviteOnly={false} name={name} setName={setName} code={code} setCode={setCode} gym={gym} />
+  </>
+}
+
 function RegisterSheet({ close }) {
   const { setUser, pushState, pullState, loadConfig } = useStore()
   const config = useStore(s => s.config)
@@ -125,6 +137,21 @@ export default function Login() {
       <div className="dim small" style={{ marginTop: 22, lineHeight: 1.6 }}>
         <a href={REPO} target="_blank" rel="noopener">{t('Self-host it in a minute →')}</a>
       </div>
+    </div>
+  )
+
+  // A gym's own app: only the gym's students get in. A password, and a first access that the server
+  // allows only to an e-mail the reception registered. No passkeys, no new profiles, no guests.
+  if (gym) return (
+    <div className="narrow" style={wrap}>
+      {head}
+      <div className="muted" style={{ marginBottom: 34 }}>{t('Your workouts. Your weights. Your profile.')}</div>
+      <Button variant="primary" icon="key" onClick={() => openPasswordSignIn()}>Entrar</Button>
+      <div style={{ height: 10 }} />
+      <Button icon="plusCircle" onClick={() => useUI.getState().openSheet(close => <FirstAccessSheet close={close} gym={gym.slug} />)}>Primeiro acesso</Button>
+      {/* A new password comes from the gym: its manager makes a code in the panel (Alunos → Nova senha). */}
+      <Button variant="ghost" className="dim" onClick={() => openPasswordSignIn(undefined, 'reset')}>Esqueci a senha</Button>
+      <div className="dim small" style={{ marginTop: 26, lineHeight: 1.5 }}>Só entra quem é aluno da academia. No primeiro acesso, use o e-mail que você passou na recepção.</div>
     </div>
   )
 

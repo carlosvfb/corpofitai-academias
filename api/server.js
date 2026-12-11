@@ -57,6 +57,8 @@ import { staffRoutes } from './gyms/staff-routes.js';
 import { planRoutes } from './gyms/plan-routes.js';
 import { equipmentRoutes } from './gyms/equipment-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
+import { gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
+import { staffRole } from './gyms/access.js';
 import { myGymsRoutes } from './gyms/my-gyms.js';
 import { brandRoutes } from './gyms/brand.js';
 import { aiAllowed, coachBootstrap, gateCoachRoutes } from './gyms/ai.js';
@@ -1503,6 +1505,19 @@ const hasPassword = u => !!(u && u.pw && typeof u.pw.h === 'string');
 const passwordWayIn = u => PASSWORD_LOGIN && hasPassword(u);
 const passwordHolder = k => db.users.find(u => hasPassword(u) && nameKey(u.name) === k) || null;
 const holdsName = u => hasPassword(u) || !!(u.pwReset && u.pwReset.exp > Date.now());
+// A one-time code for a new password: the old password stops working, every session and paired
+// phone of the account is signed out, and the code is kept only as a hash. Returns the code.
+function issueResetCode(u, byId) {
+  const code = makeResetCode();
+  delete u.pw;
+  u.pwReset = { h: hashResetCode(code), exp: Date.now() + RESET_TTL_MS, by: byId };
+  u.sv = sessionVersion(u) + 1;
+  for (const [k, v] of pairings) if (v.uid === u.id) pairings.delete(k);
+  dropDeviceLinks(db, u.id);
+  presence.delete(u.id);
+  saveDb();
+  return code;
+}
 // An e-mail is a second name to sign in with (see "e-mail as a sign-in name" below), so a name
 // is also taken by another profile's e-mail — only ever relevant for a name with an "@" in it.
 const nameTaken = (name, exceptId) => {
@@ -1817,6 +1832,15 @@ const passwordRoutes = {
     const hasEmail = typeof body.email === 'string' && body.email.trim() !== '';
     const email = hasEmail ? normalizeEmail(body.email) : null;
     if (hasEmail && !email) return json(res, 400, EMAIL_ERRORS.invalid);
+    // First access from a gym's own app (body.gym): only an active student of that gym, by the
+    // e-mail its reception registered, may make an account there (gyms/signup-gate.js).
+    const gymSlug = text(body.gym).trim();
+    if (gymSlug && !gymSignupAllowed(db, gymSlug, email, normalizeEmail)) {
+      if (addressPaused(req, res, 'signup')) return;
+      strikeAddress(req, 'signup');
+      audit(req, 'auth.register.denied', { ok: false, name, msg: `not-student ${gymSlug}` });
+      return json(res, 403, { error: 'Este e-mail não está cadastrado como aluno desta academia.', code: 'not-student' });
+    }
     const emailRefused = () => {
       strikeAddress(req, 'email');
       audit(req, 'auth.register.fail', { ok: false, name, msg: 'email-taken' });
@@ -1974,16 +1998,31 @@ const passwordRoutes = {
     if (!u) return json(res, 404, { error: 'no such user' });
     if (isAdmin(u)) return json(res, 400, { error: 'an admin sets their own password in Settings' });
     if (nameTaken(u.name, u.id)) return json(res, 409, { error: 'another profile already signs in with this name', code: 'name-taken' });
-    const code = makeResetCode();
-    delete u.pw;
-    u.pwReset = { h: hashResetCode(code), exp: Date.now() + RESET_TTL_MS, by: admin.id };
-    u.sv = sessionVersion(u) + 1;
-    for (const [k, v] of pairings) if (v.uid === u.id) pairings.delete(k);
-    dropDeviceLinks(db, u.id);
-    presence.delete(u.id);
-    saveDb();
+    const code = issueResetCode(u, admin.id);
     audit(req, 'admin.password.reset', { user: admin, target: u });
     json(res, 200, { ok: true, name: u.name, code, expires: u.pwReset.exp });
+  },
+
+  // The gym's manager (or the server's admin) gives a student a code for a new password, from the
+  // panel. The student redeems it like the admin's: their e-mail, the code, a new password
+  // (POST /api/login/password-reset). Only the account with the student's e-mail, and never a
+  // server admin or anyone on a gym's staff (gyms/signup-gate.js studentResetTarget).
+  'POST /api/academia/alunos/senha': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const slug = new URL(req.url, 'http://x').searchParams.get('gym') || '';
+    const gym = (db.gyms || []).find(g => g.slug === slug);
+    if (!gym) return json(res, 404, { error: 'academia não encontrada', code: 'not-found' });
+    if (!isAdmin(user) && staffRole(gym, user.id) !== 'manager') return json(res, 403, { error: 'Só o gerente da academia pode gerar uma nova senha.', code: 'forbidden' });
+    if (!PASSWORD_LOGIN) return json(res, 400, { error: 'O login com senha não está ligado neste servidor.', code: 'password-off' });
+    const body = await readBody(req) || {};
+    const r = studentResetTarget({ db, gym, studentId: text(body.studentId), normalizeEmail, isAdmin });
+    if (!r.ok) return json(res, r.status, { error: r.error, code: r.code });
+    const u = r.user;
+    if (nameTaken(u.name, u.id)) return json(res, 409, { error: 'another profile already signs in with this name', code: 'name-taken' });
+    const code = issueResetCode(u, user.id);
+    audit(req, 'academia.aluno.senha', { user, target: u, msg: gym.slug });
+    json(res, 200, { ok: true, email: u.email, code, expires: u.pwReset.exp });
   },
 
   'POST /api/login/password-reset': async (req, res) => {
@@ -3782,7 +3821,7 @@ const routes = {
   ...staffRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb }),
   ...planRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
-  ...turnstileRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
+  ...turnstileRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, secret: SECRET, now: Date.now }),
   ...myGymsRoutes({ json, readSession, isAdmin, db: () => db }),
   ...brandRoutes({ json, db: () => db }),
   ...dashboardRoutes({

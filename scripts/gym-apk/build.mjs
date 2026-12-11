@@ -21,7 +21,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gymResFiles, imageInfo, isAppId, mediaEntries, serverUrlFor, versionCodeAt, zipEntryNames } from './res.mjs'
+import { gymResFiles, imageInfo, logoBackground, isAppId, mediaEntries, serverUrlFor, versionCodeAt, zipEntryNames } from './res.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FRONT = path.join(ROOT, 'frontend')
@@ -48,6 +48,8 @@ function options() {
       // Where the phone opens the student app, when it is not the API's own address (or to try a local API).
       app: { type: 'string' },
       logo: { type: 'string' },
+      // The colour behind the logo on the icon and the splash, e.g. --fundo #ffffff (when guessing it is wrong).
+      fundo: { type: 'string' },
       versao: { type: 'string' },
       saida: { type: 'string', default: path.join(ROOT, 'dist-apk') },
     },
@@ -78,7 +80,7 @@ async function readLogo(gym, file) {
   if (buf.length > MAX_LOGO_BYTES) fail('O logo passa de 1 MB.')
   const info = imageInfo(buf)
   if (!info) fail('O logo precisa ser PNG, JPEG ou WebP.')
-  if (info.width !== info.height) log(`  aviso: o logo não é quadrado (${info.width}×${info.height}), vai aparecer esticado no ícone.`)
+  if (info.width !== info.height) log(`  aviso: o logo não é quadrado (${info.width}×${info.height}), fica com as proporções dele no ícone, sem esticar.`)
   if (Math.min(info.width, info.height) < MIN_LOGO_PX) log(`  aviso: o logo é pequeno (${info.width}×${info.height}), pode ficar borrado. Use 512×512 ou maior.`)
   return { buf, ...info }
 }
@@ -110,11 +112,13 @@ function signing() {
   return { store: debug, storePass: 'android', alias: 'androiddebugkey', keyPass: 'android', test: true }
 }
 
-function writeRes(dir, gym, logo) {
+function writeRes(dir, gym, logo, fundo) {
   fs.rmSync(dir, { recursive: true, force: true })
   const launcherNames = fs.readdirSync(path.join(APP, 'src/main/res/mipmap-anydpi-v26'))
     .filter(f => f.endsWith('.xml')).map(f => f.slice(0, -4))
-  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames })
+  const background = logo ? logoBackground(logo.buf, logo.type, gym.brand?.primary, fundo) : null
+  if (background) log(`  fundo do ícone e da abertura: ${background}`)
+  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames, background, logoSize: logo && { width: logo.width, height: logo.height } })
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true })
     fs.writeFileSync(path.join(dir, rel), text)
@@ -163,7 +167,7 @@ async function main() {
   const saved = new Map(RESTORE.filter(f => fs.existsSync(f)).map(f => [f, fs.readFileSync(f)]))
   try {
     log('2/5 Recursos da academia (nome, cor, ícone, abertura)')
-    writeRes(resDir, gym, logo)
+    writeRes(resDir, gym, logo, opt.fundo)
 
     log('3/5 App web sem mídia de exercícios')
     run('npx', ['vite', 'build'], { cwd: FRONT, env: { VITE_NO_MEDIA: '1' } })

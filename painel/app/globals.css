@@ -269,3 +269,9 @@ button, input, select { font: inherit; color: inherit; }
 .brand-form .brand-logo .input { flex: 1; min-width: 200px; }
 .brand-form .hint { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
 @media (max-width: 640px) { .brand-form { grid-template-columns: 1fr 1fr; } }
+
+/* Catraca: leitura do QR de entrada (components/QrReader.tsx) */
+.qr-reader { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
+.qr-video { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; background: #000; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--muted, #888); font-size: 13px; margin: 4px 0 12px; }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }

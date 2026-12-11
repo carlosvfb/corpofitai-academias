@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { xmlString, imageInfo, gymResFiles, serverUrlFor, isAppId, versionCodeAt, zipEntryNames, mediaEntries } from './res.mjs'
+import zlib from 'node:zlib'
+import { xmlString, imageInfo, gymResFiles, pngCorner, logoBackground, serverUrlFor, isAppId, versionCodeAt, zipEntryNames, mediaEntries } from './res.mjs'
 
 const png = (w, h) => {
   const b = Buffer.alloc(24)
@@ -34,13 +35,52 @@ test('the gym resources name the app, paint the icon and the splash, and cover e
   assert.match(files['values/strings.xml'], /<string name="title_activity_main">Gym D\\'Ávila<\/string>/)
   assert.match(files['values/gym_brand.xml'], /<color name="gym_brand">#0ea5e9<\/color>/)
   for (const n of ['ic_launcher', 'ic_launcher_round', 'ic_launcher_neon']) {
-    assert.match(files[`mipmap-anydpi-v26/${n}.xml`], /<adaptive-icon[\s\S]*@color\/gym_brand[\s\S]*@drawable\/gym_logo/)
+    assert.match(files[`mipmap-anydpi-v26/${n}.xml`], /<adaptive-icon[\s\S]*@color\/gym_icon_bg[\s\S]*@drawable\/gym_logo/)
     assert.match(files[`mipmap-anydpi/${n}.xml`], /<layer-list/)
   }
   assert.match(files['mipmap-anydpi/ic_launcher_round.xml'], /android:shape="oval"/)
   for (const dir of ['drawable', 'drawable-night', 'drawable-port-anydpi', 'drawable-land-anydpi', 'drawable-port-night-anydpi', 'drawable-land-night-anydpi']) {
     assert.match(files[`${dir}/splash.xml`], /@drawable\/gym_logo/, dir)
   }
+})
+
+test('a logo that is not square keeps its proportions on the icon and the splash', () => {
+  const f = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'jpg', launcherNames: ['ic_launcher'], logoSize: { width: 583, height: 537 } })
+  assert.match(f['drawable/splash.xml'], /android:width="220dp" android:height="203dp"/)
+  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width="72dp" android:height="66dp"/)
+  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /android:width="48dp" android:height="44dp"/)
+})
+
+test('the icon and the splash sit on the background they are given, else on the gym colour', () => {
+  const own = gymResFiles({ appName: 'X', primary: '#0EA5E9', logo: 'png', launcherNames: ['ic_launcher'], background: '#FFFFFF' })
+  assert.match(own['values/gym_brand.xml'], /<color name="gym_icon_bg">#ffffff<\/color>/)
+  assert.match(own['drawable/splash.xml'], /@color\/gym_icon_bg/)
+  const plain = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'png', launcherNames: ['ic_launcher'] })
+  assert.match(plain['values/gym_brand.xml'], /<color name="gym_icon_bg">#0ea5e9<\/color>/)
+})
+
+// A real PNG, every pixel the same: colour type 6 (RGBA) or 2 (RGB), one filter byte per row.
+const solidPng = (w, h, rgba, type = 6) => {
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); return b }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = type
+  const px = type === 6 ? rgba : rgba.slice(0, 3)
+  const row = Buffer.concat([Buffer.from([0]), ...Array(w).fill(Buffer.from(px))])
+  const raw = Buffer.concat(Array(h).fill(row))
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+
+test('the logo background is read from the corner of a PNG', () => {
+  assert.deepEqual(pngCorner(solidPng(4, 4, [255, 255, 255, 255])), { r: 255, g: 255, b: 255, a: 255 })
+  assert.deepEqual(pngCorner(solidPng(3, 2, [18, 52, 86, 0], 2)), { r: 18, g: 52, b: 86, a: 255 })
+  assert.equal(pngCorner(Buffer.from('not a png')), null)
+})
+
+test('a logo on its own background keeps it; a see-through one gets the gym colour; --fundo wins', () => {
+  assert.equal(logoBackground(solidPng(4, 4, [255, 255, 255, 255]), 'png', '#0ea5e9'), '#ffffff')
+  assert.equal(logoBackground(solidPng(4, 4, [10, 20, 30, 255]), 'png', '#0ea5e9'), '#0a141e')
+  assert.equal(logoBackground(solidPng(4, 4, [0, 0, 0, 0]), 'png', '#0EA5E9'), '#0ea5e9')
+  assert.equal(logoBackground(Buffer.from([0xff, 0xd8]), 'jpg', '#0ea5e9'), '#ffffff')
+  assert.equal(logoBackground(solidPng(4, 4, [255, 255, 255, 255]), 'png', '#0ea5e9', '#111827'), '#111827')
 })
 
 test('without a logo only the name and the colour change, the icons stay', () => {

@@ -1,7 +1,11 @@
 // Pure pieces of the per-gym APK build (build.mjs): the Android resources that give the app the
 // gym's name, colour and logo, and the checks around them. No image library: Android takes PNG,
 // JPEG and WebP as resources as they are, so the logo goes in unchanged and the icon and splash
-// are drawn around it in XML.
+// are drawn around it in XML. The one thing read from the pixels is the logo's own background
+// (logoBackground): the icon and the splash take that colour, so a logo drawn on white sits on
+// white instead of showing as a white square on the gym's colour.
+
+import zlib from 'node:zlib'
 
 const HEX = /^#[0-9a-f]{6}$/i
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
@@ -12,8 +16,23 @@ const XML_HEAD = '<?xml version="1.0" encoding="utf-8"?>\n'
 // anydpi beats any density within its orientation and night bucket, so these six cover them all.
 const SPLASH_DIRS = ['drawable', 'drawable-night', 'drawable-port-anydpi', 'drawable-land-anydpi', 'drawable-port-night-anydpi', 'drawable-land-night-anydpi']
 // How much room the logo leaves around it in the launcher icon (the round mask cuts the corners).
-const ICON_INSET = '20%'
-const LEGACY_INSET_DP = 9
+// The logo's longest side, in dp. On the icon it fills the whole part the launcher shows: Android
+// draws the adaptive icon on 108 dp and shows the middle 72, so 72 is edge to edge, the logo's own
+// background running into the icon's (logoBackground) with no frame of another colour. The plain
+// 48 dp icon of Android 7 is filled the same way; its round one keeps the logo inside the circle.
+// The other side follows the logo's own proportions: never stretched, never cropped.
+const ICON_LOGO_DP = 72
+const LEGACY_LOGO_DP = 48
+const LEGACY_ROUND_LOGO_DP = 34
+const SPLASH_LOGO_DP = 220
+
+/** Width and height in dp for a logo whose longest side is `max`. */
+export function fitDp(max, size) {
+  const w = Number(size?.width) || 1, h = Number(size?.height) || 1
+  const k = max / Math.max(w, h)
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
+}
+const logoItem = (max, size) => { const { w, h } = fitDp(max, size); return `<item android:width="${w}dp" android:height="${h}dp" android:gravity="center" android:drawable="@drawable/gym_logo" />` }
 
 /** Text for an Android <string>: XML-escaped, and quotes, backslashes and a leading @ or ? escaped for aapt. */
 export function xmlString(s) {
@@ -56,29 +75,96 @@ export function imageInfo(buf) {
   return null
 }
 
-const adaptiveIcon = () => `${XML_HEAD}<!-- The gym's icon (scripts/gym-apk): its colour behind its logo. -->
+/**
+ * The first pixel of a PNG, { r, g, b, a } (0-255), or null when it cannot be read. Only the
+ * top-left pixel: every PNG filter leaves the first pixel of the first row as it is (the pixels
+ * it would look at are all zero there), so no row has to be unfiltered, interlaced ones included.
+ */
+export function pngCorner(buf) {
+  try {
+    if (!Buffer.isBuffer(buf) || buf.readUInt32BE(0) !== 0x89504e47) return null
+    let i = 8, ihdr = null, plte = null, trns = null
+    const idat = []
+    while (i + 8 <= buf.length) {
+      const len = buf.readUInt32BE(i), type = buf.toString('latin1', i + 4, i + 8), data = buf.subarray(i + 8, i + 8 + len)
+      if (type === 'IHDR') ihdr = { depth: data[8], color: data[9] }
+      else if (type === 'PLTE') plte = data
+      else if (type === 'tRNS') trns = data
+      else if (type === 'IDAT') idat.push(data)
+      else if (type === 'IEND') break
+      i += 12 + len
+    }
+    if (!ihdr || !idat.length) return null
+    const { depth, color } = ihdr
+    const raw = zlib.inflateSync(Buffer.concat(idat))
+    const at = k => (depth === 16 ? raw[1 + 2 * k] : raw[1 + k])   // byte 0 is the row's filter type
+    const scale = v => (depth >= 8 ? v : Math.round(v * 255 / ((1 << depth) - 1)))
+    const sub = () => raw[1] >> (8 - depth)                        // a sub-byte sample, first in its byte
+    if (color === 6) return { r: at(0), g: at(1), b: at(2), a: at(3) }
+    if (color === 2) {
+      const px = { r: at(0), g: at(1), b: at(2), a: 255 }
+      if (trns && trns.length >= 6 && depth === 8 && trns.readUInt16BE(0) === px.r && trns.readUInt16BE(2) === px.g && trns.readUInt16BE(4) === px.b) px.a = 0
+      return px
+    }
+    if (color === 4) return { r: at(0), g: at(0), b: at(0), a: at(1) }
+    if (color === 0) {
+      const v = depth >= 8 ? at(0) : sub()
+      const a = trns && trns.length >= 2 && trns.readUInt16BE(0) === v ? 0 : 255
+      return { r: scale(v), g: scale(v), b: scale(v), a }
+    }
+    if (color === 3 && plte) {
+      const k = depth === 8 ? raw[1] : sub()
+      return { r: plte[3 * k], g: plte[3 * k + 1], b: plte[3 * k + 2], a: trns && k < trns.length ? trns[k] : 255 }
+    }
+    return null
+  } catch { return null }
+}
+
+const hex = ({ r, g, b }) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
+
+/**
+ * What goes behind the logo on the icon and the splash: `chosen` when the build was told
+ * (--fundo); a logo with a see-through background on the gym's colour; a logo with a background
+ * of its own on that same colour, read from its corner. A JPEG or WebP is not read: almost every
+ * logo saved that way is on white, and --fundo covers the rest.
+ */
+export function logoBackground(buf, type, primary, chosen) {
+  if (HEX.test(chosen || '')) return chosen.toLowerCase()
+  if (type === 'png') {
+    const px = pngCorner(buf)
+    if (!px || px.a < 128) return String(primary).toLowerCase()
+    return hex(px)
+  }
+  return '#ffffff'
+}
+
+const adaptiveIcon = size => `${XML_HEAD}<!-- The gym's icon (scripts/gym-apk): its logo on the logo's own background. -->
 <adaptive-icon ${ANDROID_NS}>
-    <background android:drawable="@color/gym_brand" />
+    <background android:drawable="@color/gym_icon_bg" />
     <foreground>
-        <inset android:drawable="@drawable/gym_logo" android:inset="${ICON_INSET}" />
+        <layer-list>
+            ${logoItem(ICON_LOGO_DP, size)}
+        </layer-list>
     </foreground>
 </adaptive-icon>
 `
 
 // Android 7 (API 24 and 25) has no adaptive icons: the same picture as a plain drawable.
-const legacyIcon = round => `${XML_HEAD}<layer-list ${ANDROID_NS}>
+const legacyIcon = (round, size) => `${XML_HEAD}<layer-list ${ANDROID_NS}>
     <item>
         <shape android:shape="${round ? 'oval' : 'rectangle'}">
-            <solid android:color="@color/gym_brand" />${round ? '' : '\n            <corners android:radius="8dp" />'}
+            <solid android:color="@color/gym_icon_bg" />${round ? '' : '\n            <corners android:radius="8dp" />'}
         </shape>
     </item>
-    <item android:left="${LEGACY_INSET_DP}dp" android:top="${LEGACY_INSET_DP}dp" android:right="${LEGACY_INSET_DP}dp" android:bottom="${LEGACY_INSET_DP}dp" android:drawable="@drawable/gym_logo" />
+    ${logoItem(round ? LEGACY_ROUND_LOGO_DP : LEGACY_LOGO_DP, size)}
 </layer-list>
 `
 
-const splash = () => `${XML_HEAD}<layer-list ${ANDROID_NS}>
-    <item android:drawable="@color/gym_brand" />
-    <item android:width="160dp" android:height="160dp" android:gravity="center" android:drawable="@drawable/gym_logo" />
+// The opening screen: the logo, large and alone, on its own background, so it reads as the
+// gym's screen and not as a picture pasted on a coloured page.
+const splash = size => `${XML_HEAD}<layer-list ${ANDROID_NS}>
+    <item android:drawable="@color/gym_icon_bg" />
+    ${logoItem(SPLASH_LOGO_DP, size)}
 </layer-list>
 `
 
@@ -87,8 +173,9 @@ const splash = () => `${XML_HEAD}<layer-list ${ANDROID_NS}>
  * drawable-nodpi/gym_logo.<logo> (build.mjs writes it). Without a logo, the name and colour change
  * and the app keeps its own icons.
  */
-export function gymResFiles({ appName, primary, logo, launcherNames }) {
+export function gymResFiles({ appName, primary, logo, launcherNames, background, logoSize }) {
   if (!HEX.test(primary || '')) throw new Error(`cor da academia inválida: ${primary}`)
+  const iconBg = HEX.test(background || '') ? background.toLowerCase() : primary.toLowerCase()
   if (logo !== null && !LOGO_TYPES.includes(logo)) throw new Error(`tipo de logo não aceito: ${logo}`)
   const name = xmlString(appName)
   const files = {
@@ -100,15 +187,16 @@ export function gymResFiles({ appName, primary, logo, launcherNames }) {
 `,
     'values/gym_brand.xml': `${XML_HEAD}<resources>
     <color name="gym_brand">${primary.toLowerCase()}</color>
+    <color name="gym_icon_bg">${iconBg}</color>
 </resources>
 `,
   }
   if (!logo) return files
   for (const n of launcherNames) {
-    files[`mipmap-anydpi-v26/${n}.xml`] = adaptiveIcon()
-    files[`mipmap-anydpi/${n}.xml`] = legacyIcon(n.endsWith('_round'))
+    files[`mipmap-anydpi-v26/${n}.xml`] = adaptiveIcon(logoSize)
+    files[`mipmap-anydpi/${n}.xml`] = legacyIcon(n.endsWith('_round'), logoSize)
   }
-  for (const dir of SPLASH_DIRS) files[`${dir}/splash.xml`] = splash()
+  for (const dir of SPLASH_DIRS) files[`${dir}/splash.xml`] = splash(logoSize)
   return files
 }
 

@@ -8,6 +8,7 @@ const PAID = [{ studentId: 'a1', period: '2026-12' }];
 const isAdmin = u => u.id === 'owner';
 const GYM = { id: 'g1', slug: 'alfa', staff: [{ userId: 'rec', role: 'reception' }] };
 const NOW = Date.UTC(2026, 11, 9, 12);
+const SECRET = 'test-secret';
 
 test('an active student with this month paid gets in', () => {
   assert.deepEqual(decideEntry({ student: ACTIVE, payments: PAID, period: '2026-12' }), { allowed: true, reason: 'ok' });
@@ -46,7 +47,8 @@ function harness(sessionUser, { students = [ACTIVE], payments = PAID } = {}) {
     audit: () => {},
     db: () => state.db,
     saveDb: () => { state.saves++; },
-    now: () => NOW
+    secret: SECRET,
+    now: () => state.now ?? NOW
   });
   return { state, routes };
 }

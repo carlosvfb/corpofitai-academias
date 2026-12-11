@@ -1,8 +1,10 @@
 'use client'
-// Catraca: a recepção confere a entrada. A API libera só matrícula ativa com o mês pago.
+// Catraca: a recepção confere a entrada lendo o QR do app do aluno (leitor USB ou câmera) ou
+// escolhendo o aluno. A API libera só matrícula ativa com o mês pago, e o QR só uma vez.
 import { useState, type FormEvent } from 'react'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
+import QrReader from '@/components/QrReader.tsx'
 import { ENTRY_REASON } from '@/lib/labels.ts'
 import type { Entry, Student } from '@/lib/types.ts'
 
@@ -19,15 +21,19 @@ export default function Catraca() {
     .filter(s => s.status !== 'CANCELLED')
     .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
 
-  async function check(e: FormEvent) {
-    e.preventDefault()
+  async function send(body: { studentId: string } | { qr: string }) {
     setBusy(true); setError(''); setLast(null)
     try {
-      const r = await post<{ entry: Entry }>('/api/academia/catraca/entrada', { studentId })
+      const r = await post<{ entry: Entry }>('/api/academia/catraca/entrada', body)
       setLast(r.entry)
       setStudentId('')
       await reload()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+
+  function check(e: FormEvent) {
+    e.preventDefault()
+    send({ studentId })
   }
 
   return (
@@ -37,6 +43,8 @@ export default function Catraca() {
       <div className="grid grid-2">
         <section className="card" aria-labelledby="conferir">
           <h2 id="conferir" className="display">Conferir entrada</h2>
+          <QrReader busy={busy} onCode={qr => send({ qr })} />
+          <div className="or-line">ou escolha o aluno</div>
           <form onSubmit={check}>
             <div className="field">
               <label htmlFor="c-aluno">Aluno</label>
@@ -60,7 +68,7 @@ export default function Catraca() {
           <ul className="rows">
             {data?.entries.map(e => (
               <li key={e.id} className="row">
-                <div className="grow"><strong>{e.name || 'Aluno não encontrado'}</strong><div className="sub">{new Date(e.at).toLocaleString('pt-BR')}</div></div>
+                <div className="grow"><strong>{e.name || 'Aluno não encontrado'}</strong><div className="sub">{new Date(e.at).toLocaleString('pt-BR')}{e.via === 'qr' ? ' · QR' : ''}</div></div>
                 <span className={`badge ${e.allowed ? 'badge-ok' : 'badge-bad'}`}>{ENTRY_REASON[e.reason] || e.reason}</span>
               </li>
             ))}

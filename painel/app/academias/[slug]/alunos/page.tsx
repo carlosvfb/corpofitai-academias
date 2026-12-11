@@ -38,6 +38,17 @@ export default function Alunos() {
     catch (err) { setError((err as Error).message) }
   }
 
+  // Um código de nova senha (só o gerente): o aluno entra no app com o e-mail, o código e a senha nova.
+  async function newPassword(student: Student) {
+    if (!window.confirm(`Gerar uma nova senha para ${student.name}? A senha atual para de funcionar e o app dele sai da conta até ele usar o código.`)) return
+    setError(''); setNotice('')
+    try {
+      const r = await post<{ code: string; expires: number }>('/api/academia/alunos/senha', { studentId: student.id })
+      const until = new Date(r.expires).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+      setNotice(`Código para ${student.name}: ${r.code} (vale até ${until}). No app, o aluno toca em "Esqueci a senha", digita o e-mail ${student.email}, este código e a senha nova.`)
+    } catch (err) { setError((err as Error).message) }
+  }
+
   const q = query.trim().toLowerCase()
   const list = (data?.students ?? [])
     .filter(s => !q || s.name.toLowerCase().includes(q) || s.email.includes(q))
@@ -61,6 +72,7 @@ export default function Alunos() {
                   {studentActions(s.status).map(([to, label]) => (
                     <button key={to} className={`btn btn-sm ${to === 'CANCELLED' ? 'btn-danger' : ''}`} onClick={() => changeStatus(s, to)}>{label}</button>
                   ))}
+                  <button className="btn btn-sm" onClick={() => newPassword(s)}>Nova senha</button>
                 </div>
               </li>
             ))}

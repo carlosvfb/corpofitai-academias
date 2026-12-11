@@ -88,8 +88,8 @@ const codeStyle = { letterSpacing: '.14em', fontWeight: 600, textAlign: 'center'
 /* Sign in with name (or the profile's sign-in e-mail) and password, or — one tap away — redeem a reset code from the admin, which
    sets a new password and signs in. `onPasskey`, when given, offers the passkey instead. The
    inputs carry the autocomplete names password managers look for, inside a real form. */
-export function PasswordSignInSheet({ close, onPasskey }) {
-  const [mode, setMode] = useState('signin')   // 'signin' | 'reset'
+export function PasswordSignInSheet({ close, onPasskey, start = 'signin' }) {
+  const [mode, setMode] = useState(start)   // 'signin' | 'reset'
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
@@ -153,11 +153,15 @@ export function PasswordSignInSheet({ close, onPasskey }) {
     </>}
   </>
 }
-export const openPasswordSignIn = onPasskey => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} />)
+// `start` 'reset' opens it on the reset code (a gym's "Esqueci a senha", views/Login.jsx).
+export const openPasswordSignIn = (onPasskey, start) => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} start={start} />)
 
 /* The password half of creating a profile. Name and invite code are the caller's state, so
    switching between passkey and password on the sign-up sheet keeps what was typed. */
-export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode }) {
+// `gym` (a gym's own app, views/Login.jsx): the student's first access. The e-mail the reception
+// registered is required, and the server refuses anyone who is not a student there. Gym apps run
+// in pt-BR only, so those few texts are Portuguese as they are.
+export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode, gym = '' }) {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
@@ -169,6 +173,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     const n = name.trim()
     const mail = email.trim()
     const bad = !n ? t('Enter a name')
+      : gym && !mail ? 'Digite o e-mail que você passou na recepção.'
       : mail && !looksLikeEmail(mail) ? t('That is not an e-mail address.')
       : inviteOnly && !code.trim() ? t('An invite code is required')
       : length(pw) < MIN_PASSWORD ? t('Use at least {0} characters.', MIN_PASSWORD)
@@ -177,21 +182,21 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     if (bad) { setErr(bad); return }
     setBusy(true); setErr(null)
     try {
-      const u = await passwordRegister(n, pw, code.trim(), mail)
+      const u = await (gym ? passwordRegister(n, pw, code.trim(), mail, gym) : passwordRegister(n, pw, code.trim(), mail))
       const st = useStore.getState()
       st.setUser(u); close()
       if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
       else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
-    } catch (e) { setErr(passwordError(e)) }
+    } catch (e) { setErr(gym && e?.data?.code === 'not-student' ? 'Este e-mail não está cadastrado como aluno desta academia. Fale com a recepção.' : passwordError(e)) }
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
     <input className="input" name="username" autoComplete="username" placeholder={t('Your name')} maxLength={40}
       value={name} onChange={e => setName(e.target.value)} {...field} />
     <div style={{ height: 10 }} />
-    <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={t('E-mail (optional)')} maxLength={254}
+    <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={gym ? 'E-mail cadastrado na academia' : t('E-mail (optional)')} maxLength={254}
       value={email} onChange={e => setEmail(e.target.value)} {...field} />
-    <div className="dim small" style={{ marginTop: 6 }}>{t('Lets you sign in with it instead of your name. Nothing is ever sent to it.')}</div>
+    <div className="dim small" style={{ marginTop: 6 }}>{gym ? 'O mesmo e-mail que você passou na recepção. Depois você entra com ele e a senha.' : t('Lets you sign in with it instead of your name. Nothing is ever sent to it.')}</div>
     {inviteOnly && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}
@@ -207,7 +212,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     <div className="dim small" style={{ marginTop: 6 }}>{t('At least {0} characters. A few unrelated words make a good one.', MIN_PASSWORD)}</div>
     {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
     <div style={{ height: 12 }} />
-    <Button type="submit" variant="primary" disabled={busy}>{t('Create profile')}</Button>
+    <Button type="submit" variant="primary" disabled={busy}>{gym ? 'Criar meu acesso' : t('Create profile')}</Button>
   </form>
 }
 
