@@ -15,15 +15,16 @@ const XML_HEAD = '<?xml version="1.0" encoding="utf-8"?>\n'
 // Every folder Capacitor's splash lives in (main has PNGs per orientation, night and density):
 // anydpi beats any density within its orientation and night bucket, so these six cover them all.
 const SPLASH_DIRS = ['drawable', 'drawable-night', 'drawable-port-anydpi', 'drawable-land-anydpi', 'drawable-port-night-anydpi', 'drawable-land-night-anydpi']
-// How much room the logo leaves around it in the launcher icon (the round mask cuts the corners).
-// The logo's longest side, in dp. On the icon it fills the whole part the launcher shows: Android
-// draws the adaptive icon on 108 dp and shows the middle 72, so 72 is edge to edge, the logo's own
-// background running into the icon's (logoBackground) with no frame of another colour. The plain
-// 48 dp icon of Android 7 is filled the same way; its round one keeps the logo inside the circle.
-// The other side follows the logo's own proportions: never stretched, never cropped.
-const ICON_LOGO_DP = 72
-const LEGACY_LOGO_DP = 48
-const LEGACY_ROUND_LOGO_DP = 34
+// The logo's longest side, in dp. The icon is the logo small and centred on white, the way Google's
+// own apps look: Android draws the adaptive icon on 108 dp and shows the middle 72, and 44 of those
+// leaves an even white margin that no launcher mask (circle, squircle, rounded square) reaches.
+// The plain 48 dp icons of Android 7 keep the same proportion. The other side follows the logo's
+// own proportions: never stretched, never cropped.
+const ICON_LOGO_DP = 44
+const LEGACY_LOGO_DP = 30
+const LEGACY_ROUND_LOGO_DP = 26
+// Behind the logo on the icon, unless the build is told otherwise (--fundo).
+const ICON_BG = '#ffffff'
 const SPLASH_LOGO_DP = 220
 
 /** Width and height in dp for a logo whose longest side is `max`. */
@@ -163,7 +164,7 @@ const legacyIcon = (round, size) => `${XML_HEAD}<layer-list ${ANDROID_NS}>
 // The opening screen: the logo, large and alone, on its own background, so it reads as the
 // gym's screen and not as a picture pasted on a coloured page.
 const splash = size => `${XML_HEAD}<layer-list ${ANDROID_NS}>
-    <item android:drawable="@color/gym_icon_bg" />
+    <item android:drawable="@color/gym_splash_bg" />
     ${logoItem(SPLASH_LOGO_DP, size)}
 </layer-list>
 `
@@ -173,9 +174,11 @@ const splash = size => `${XML_HEAD}<layer-list ${ANDROID_NS}>
  * drawable-nodpi/gym_logo.<logo> (build.mjs writes it). Without a logo, the name and colour change
  * and the app keeps its own icons.
  */
-export function gymResFiles({ appName, primary, logo, launcherNames, background, logoSize }) {
+export function gymResFiles({ appName, primary, logo, launcherNames, background, iconBackground, logoSize }) {
   if (!HEX.test(primary || '')) throw new Error(`cor da academia inválida: ${primary}`)
-  const iconBg = HEX.test(background || '') ? background.toLowerCase() : primary.toLowerCase()
+  // The opening screen sits on the logo's own background (or the gym colour); the icon on white.
+  const splashBg = HEX.test(background || '') ? background.toLowerCase() : primary.toLowerCase()
+  const iconBg = HEX.test(iconBackground || '') ? iconBackground.toLowerCase() : ICON_BG
   if (logo !== null && !LOGO_TYPES.includes(logo)) throw new Error(`tipo de logo não aceito: ${logo}`)
   const name = xmlString(appName)
   const files = {
@@ -188,6 +191,7 @@ export function gymResFiles({ appName, primary, logo, launcherNames, background,
     'values/gym_brand.xml': `${XML_HEAD}<resources>
     <color name="gym_brand">${primary.toLowerCase()}</color>
     <color name="gym_icon_bg">${iconBg}</color>
+    <color name="gym_splash_bg">${splashBg}</color>
 </resources>
 `,
   }

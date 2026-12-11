@@ -117,8 +117,8 @@ function writeRes(dir, gym, logo, fundo) {
   const launcherNames = fs.readdirSync(path.join(APP, 'src/main/res/mipmap-anydpi-v26'))
     .filter(f => f.endsWith('.xml')).map(f => f.slice(0, -4))
   const background = logo ? logoBackground(logo.buf, logo.type, gym.brand?.primary, fundo) : null
-  if (background) log(`  fundo do ícone e da abertura: ${background}`)
-  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames, background, logoSize: logo && { width: logo.width, height: logo.height } })
+  if (background) log(`  fundo da abertura: ${background} · fundo do ícone: ${fundo || 'branco'}`)
+  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames, background, iconBackground: fundo, logoSize: logo && { width: logo.width, height: logo.height } })
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true })
     fs.writeFileSync(path.join(dir, rel), text)

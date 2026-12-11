@@ -47,16 +47,18 @@ test('the gym resources name the app, paint the icon and the splash, and cover e
 test('a logo that is not square keeps its proportions on the icon and the splash', () => {
   const f = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'jpg', launcherNames: ['ic_launcher'], logoSize: { width: 583, height: 537 } })
   assert.match(f['drawable/splash.xml'], /android:width="220dp" android:height="203dp"/)
-  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width="72dp" android:height="66dp"/)
-  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /android:width="48dp" android:height="44dp"/)
+  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width="44dp" android:height="41dp"/)
+  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /android:width="30dp" android:height="28dp"/)
 })
 
-test('the icon and the splash sit on the background they are given, else on the gym colour', () => {
-  const own = gymResFiles({ appName: 'X', primary: '#0EA5E9', logo: 'png', launcherNames: ['ic_launcher'], background: '#FFFFFF' })
-  assert.match(own['values/gym_brand.xml'], /<color name="gym_icon_bg">#ffffff<\/color>/)
-  assert.match(own['drawable/splash.xml'], /@color\/gym_icon_bg/)
+test('the icon is white unless told otherwise; the splash sits on the logo background, else the gym colour', () => {
+  const own = gymResFiles({ appName: 'X', primary: '#0EA5E9', logo: 'png', launcherNames: ['ic_launcher'], background: '#111827', iconBackground: '#FDE68A' })
+  assert.match(own['values/gym_brand.xml'], /<color name="gym_icon_bg">#fde68a<\/color>/)
+  assert.match(own['values/gym_brand.xml'], /<color name="gym_splash_bg">#111827<\/color>/)
+  assert.match(own['drawable/splash.xml'], /@color\/gym_splash_bg/)
   const plain = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'png', launcherNames: ['ic_launcher'] })
-  assert.match(plain['values/gym_brand.xml'], /<color name="gym_icon_bg">#0ea5e9<\/color>/)
+  assert.match(plain['values/gym_brand.xml'], /<color name="gym_icon_bg">#ffffff<\/color>/)
+  assert.match(plain['values/gym_brand.xml'], /<color name="gym_splash_bg">#0ea5e9<\/color>/)
 })
 
 // A real PNG, every pixel the same: colour type 6 (RGBA) or 2 (RGB), one filter byte per row.
