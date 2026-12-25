@@ -15,14 +15,15 @@ const XML_HEAD = '<?xml version="1.0" encoding="utf-8"?>\n'
 // Every folder Capacitor's splash lives in (main has PNGs per orientation, night and density):
 // anydpi beats any density within its orientation and night bucket, so these six cover them all.
 const SPLASH_DIRS = ['drawable', 'drawable-night', 'drawable-port-anydpi', 'drawable-land-anydpi', 'drawable-port-night-anydpi', 'drawable-land-night-anydpi']
-// The logo's longest side, in dp. The icon is the logo small and centred on white, the way Google's
-// own apps look: Android draws the adaptive icon on 108 dp and shows the middle 72, and 44 of those
-// leaves an even white margin that no launcher mask (circle, squircle, rounded square) reaches.
-// The plain 48 dp icons of Android 7 keep the same proportion. The other side follows the logo's
-// own proportions: never stretched, never cropped.
-const ICON_LOGO_DP = 44
-const LEGACY_LOGO_DP = 30
-const LEGACY_ROUND_LOGO_DP = 26
+// How big the logo sits on the icon, in dp: { d, cap }. The logo (already trimmed of empty margins
+// by the panel, lib/logo-prepare.ts) is made as large as fits in a circle of diameter d, its longest
+// side at most cap. Android draws the adaptive icon on 108 dp and every launcher mask (circle,
+// squircle, rounded square) keeps the middle 66 dp circle, so d = 64 is never cut. A circle rather
+// than a square limit lets a wide logo grow wide instead of shrinking to a strip. The plain 48 dp
+// icons of Android 7 use the same rule on their own size. Never stretched, never cropped.
+const ICON_FIT = { d: 64, cap: 58 }
+const LEGACY_FIT = { d: 42, cap: 38 }
+const LEGACY_ROUND_FIT = { d: 40, cap: 34 }
 // Behind the logo on the icon, unless the build is told otherwise (--fundo).
 const ICON_BG = '#ffffff'
 const SPLASH_LOGO_DP = 220
@@ -33,6 +34,14 @@ export function fitDp(max, size) {
   const k = max / Math.max(w, h)
   return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
 }
+/** Width and height in dp for a logo fitted in a circle of diameter d, longest side at most cap. */
+export function fitCircleDp({ d, cap }, size) {
+  const w = Number(size?.width) || 1, h = Number(size?.height) || 1
+  const k = Math.min(d / Math.hypot(w, h), cap / Math.max(w, h))
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
+}
+const dpItem = ({ w, h }) => `<item android:width="${w}dp" android:height="${h}dp" android:gravity="center" android:drawable="@drawable/gym_logo" />`
+const iconItem = (fit, size) => dpItem(fitCircleDp(fit, size))
 const logoItem = (max, size) => { const { w, h } = fitDp(max, size); return `<item android:width="${w}dp" android:height="${h}dp" android:gravity="center" android:drawable="@drawable/gym_logo" />` }
 
 /** Text for an Android <string>: XML-escaped, and quotes, backslashes and a leading @ or ? escaped for aapt. */
@@ -124,16 +133,17 @@ export function pngCorner(buf) {
 const hex = ({ r, g, b }) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
 
 /**
- * What goes behind the logo on the icon and the splash: `chosen` when the build was told
- * (--fundo); a logo with a see-through background on the gym's colour; a logo with a background
- * of its own on that same colour, read from its corner. A JPEG or WebP is not read: almost every
- * logo saved that way is on white, and --fundo covers the rest.
+ * What goes behind the logo on the icon and the splash, one colour for both: `chosen` when the
+ * build was told (--fundo); a logo with a background of its own on that same colour, read from its
+ * corner, so the logo blends into the icon edge to edge instead of sitting in a box; a see-through
+ * logo on white. (The panel fills a light see-through logo with the gym colour before saving, so a
+ * white logo never lands on white.) A JPEG or WebP is not read: it goes on white.
  */
 export function logoBackground(buf, type, primary, chosen) {
   if (HEX.test(chosen || '')) return chosen.toLowerCase()
   if (type === 'png') {
     const px = pngCorner(buf)
-    if (!px || px.a < 128) return String(primary).toLowerCase()
+    if (!px || px.a < 128) return '#ffffff'
     return hex(px)
   }
   return '#ffffff'
@@ -144,7 +154,7 @@ const adaptiveIcon = size => `${XML_HEAD}<!-- The gym's icon (scripts/gym-apk): 
     <background android:drawable="@color/gym_icon_bg" />
     <foreground>
         <layer-list>
-            ${logoItem(ICON_LOGO_DP, size)}
+            ${iconItem(ICON_FIT, size)}
         </layer-list>
     </foreground>
 </adaptive-icon>
@@ -157,7 +167,7 @@ const legacyIcon = (round, size) => `${XML_HEAD}<layer-list ${ANDROID_NS}>
             <solid android:color="@color/gym_icon_bg" />${round ? '' : '\n            <corners android:radius="8dp" />'}
         </shape>
     </item>
-    ${logoItem(round ? LEGACY_ROUND_LOGO_DP : LEGACY_LOGO_DP, size)}
+    ${iconItem(round ? LEGACY_ROUND_FIT : LEGACY_FIT, size)}
 </layer-list>
 `
 

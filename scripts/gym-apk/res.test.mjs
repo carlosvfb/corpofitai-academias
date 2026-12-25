@@ -47,8 +47,15 @@ test('the gym resources name the app, paint the icon and the splash, and cover e
 test('a logo that is not square keeps its proportions on the icon and the splash', () => {
   const f = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'jpg', launcherNames: ['ic_launcher'], logoSize: { width: 583, height: 537 } })
   assert.match(f['drawable/splash.xml'], /android:width="220dp" android:height="203dp"/)
-  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width="44dp" android:height="41dp"/)
-  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /android:width="30dp" android:height="28dp"/)
+  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width="47dp" android:height="43dp"/)
+  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /android:width="31dp" android:height="28dp"/)
+})
+
+test('a wide logo grows wide on the icon instead of shrinking to a strip, and stays inside the safe circle', () => {
+  const f = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'png', launcherNames: ['ic_launcher'], logoSize: { width: 900, height: 300 } })
+  const [, w, h] = /android:width="(\d+)dp" android:height="(\d+)dp"/.exec(f['mipmap-anydpi-v26/ic_launcher.xml'])
+  assert.equal(+w, 58)
+  assert.ok(Math.hypot(+w, +h) <= 66)
 })
 
 test('the icon is white unless told otherwise; the splash sits on the logo background, else the gym colour', () => {
@@ -80,7 +87,7 @@ test('the logo background is read from the corner of a PNG', () => {
 test('a logo on its own background keeps it; a see-through one gets the gym colour; --fundo wins', () => {
   assert.equal(logoBackground(solidPng(4, 4, [255, 255, 255, 255]), 'png', '#0ea5e9'), '#ffffff')
   assert.equal(logoBackground(solidPng(4, 4, [10, 20, 30, 255]), 'png', '#0ea5e9'), '#0a141e')
-  assert.equal(logoBackground(solidPng(4, 4, [0, 0, 0, 0]), 'png', '#0EA5E9'), '#0ea5e9')
+  assert.equal(logoBackground(solidPng(4, 4, [0, 0, 0, 0]), 'png', '#0EA5E9'), '#ffffff')
   assert.equal(logoBackground(Buffer.from([0xff, 0xd8]), 'jpg', '#0ea5e9'), '#ffffff')
   assert.equal(logoBackground(solidPng(4, 4, [255, 255, 255, 255]), 'png', '#0ea5e9', '#111827'), '#111827')
 })

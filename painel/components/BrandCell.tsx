@@ -39,7 +39,7 @@ export default function BrandCell({ gym, onChange, onError }: Props) {
     setSending(true)
     try {
       // Qualquer imagem: o navegador reduz e converte antes de enviar (lib/logo-prepare.ts).
-      const file = await prepareLogo(picked)
+      const file = await prepareLogo(picked, primary)
       const pathname = logoPathFor(gym.id, file.type, Date.now().toString(36))
       if (!pathname) throw new Error('Tipo de imagem não aceito.')
       const blob = await uploadPresigned(pathname, file, {
