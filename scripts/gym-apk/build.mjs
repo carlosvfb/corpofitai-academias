@@ -21,7 +21,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gymResFiles, imageInfo, logoBackground, isAppId, mediaEntries, serverUrlFor, versionCodeAt, zipEntryNames } from './res.mjs'
+import { decodePng, placeLogo } from './icon-png.mjs'
+import { ICON_PICTURES, fitCircleDp, gymResFiles, imageInfo, logoBackground, isAppId, mediaEntries, serverUrlFor, versionCodeAt, zipEntryNames } from './res.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const FRONT = path.join(ROOT, 'frontend')
@@ -120,7 +121,10 @@ function writeRes(dir, gym, logo, fundo) {
     .filter(f => f.endsWith('.xml')).map(f => f.slice(0, -4))
   const background = logo ? logoBackground(logo.buf, logo.type, gym.brand?.primary, fundo) : null
   if (background) log(`  fundo do ícone e da abertura: ${background}`)
-  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames, background, iconBackground: background, logoSize: logo && { width: logo.width, height: logo.height } })
+  // A PNG logo becomes finished icon pictures (icon-png.mjs); another format keeps the XML sizing.
+  const pixels = logo?.type === 'png' ? decodePng(logo.buf) : null
+  if (logo && !pixels) log('  aviso: o logo não é um PNG que o build lê; o ícone usa o logo como está.')
+  const files = gymResFiles({ appName: gym.appName || gym.name, primary: gym.brand?.primary, logo: logo?.type ?? null, launcherNames, background, iconBackground: background, logoSize: logo && { width: logo.width, height: logo.height }, iconPictures: !!pixels })
   for (const [rel, text] of Object.entries(files)) {
     fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true })
     fs.writeFileSync(path.join(dir, rel), text)
@@ -128,6 +132,10 @@ function writeRes(dir, gym, logo, fundo) {
   if (logo) {
     fs.mkdirSync(path.join(dir, 'drawable-nodpi'), { recursive: true })
     fs.writeFileSync(path.join(dir, 'drawable-nodpi', `gym_logo.${logo.type}`), logo.buf)
+    if (pixels) for (const p of ICON_PICTURES) {
+      const { w, h } = fitCircleDp(p.fit, pixels)
+      fs.writeFileSync(path.join(dir, 'drawable-nodpi', `${p.name}.png`), placeLogo(pixels, { side: p.side, canvasDp: p.canvasDp, w, h }))
+    }
   }
 }
 

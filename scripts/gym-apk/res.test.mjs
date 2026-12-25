@@ -133,3 +133,11 @@ test('the APK listing finds the files inside, and licensed media is caught', () 
   assert.deepEqual(names, ['AndroidManifest.xml', 'assets/public/index.html', 'assets/public/exercise-media/img/x.webp'])
   assert.deepEqual(mediaEntries(names), ['assets/public/exercise-media/img/x.webp'])
 })
+
+test('with icon pictures, the icon XML points at the finished pictures and sizes nothing', () => {
+  const f = gymResFiles({ appName: 'X', primary: '#0ea5e9', logo: 'png', launcherNames: ['ic_launcher', 'ic_launcher_round'], logoSize: { width: 10, height: 10 }, iconPictures: true })
+  assert.match(f['mipmap-anydpi-v26/ic_launcher.xml'], /<foreground android:drawable="@drawable\/gym_icon_fg" \/>/)
+  assert.doesNotMatch(f['mipmap-anydpi-v26/ic_launcher.xml'], /android:width/)
+  assert.match(f['mipmap-anydpi/ic_launcher.xml'], /@drawable\/gym_icon_legacy"/)
+  assert.match(f['mipmap-anydpi/ic_launcher_round.xml'], /@drawable\/gym_icon_legacy_round"/)
+})

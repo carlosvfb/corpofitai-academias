@@ -21,9 +21,16 @@ const SPLASH_DIRS = ['drawable', 'drawable-night', 'drawable-port-anydpi', 'draw
 // squircle, rounded square) keeps the middle 66 dp circle, so d = 64 is never cut. A circle rather
 // than a square limit lets a wide logo grow wide instead of shrinking to a strip. The plain 48 dp
 // icons of Android 7 use the same rule on their own size. Never stretched, never cropped.
-const ICON_FIT = { d: 64, cap: 58 }
-const LEGACY_FIT = { d: 42, cap: 38 }
-const LEGACY_ROUND_FIT = { d: 40, cap: 34 }
+export const ICON_FIT = { d: 64, cap: 58 }
+export const LEGACY_FIT = { d: 42, cap: 38 }
+export const LEGACY_ROUND_FIT = { d: 40, cap: 34 }
+// The finished icon pictures (icon-png.mjs) when the logo is a PNG: drawable name, side in px, the dp
+// the square stands for, and how the logo fits in it.
+export const ICON_PICTURES = [
+  { name: 'gym_icon_fg', side: 432, canvasDp: 108, fit: ICON_FIT },
+  { name: 'gym_icon_legacy', side: 192, canvasDp: 48, fit: LEGACY_FIT },
+  { name: 'gym_icon_legacy_round', side: 192, canvasDp: 48, fit: LEGACY_ROUND_FIT }
+]
 // Behind the logo on the icon, unless the build is told otherwise (--fundo).
 const ICON_BG = '#ffffff'
 const SPLASH_LOGO_DP = 220
@@ -149,6 +156,24 @@ export function logoBackground(buf, type, primary, chosen) {
   return '#ffffff'
 }
 
+// With pictures, the logo is already placed with its margin on an icon-sized square (icon-png.mjs):
+// nothing here sizes it, so no screen can stretch it.
+const adaptivePictureIcon = `${XML_HEAD}<!-- The gym's icon (scripts/gym-apk): its logo, placed in a picture, on the logo's own background. -->
+<adaptive-icon ${ANDROID_NS}>
+    <background android:drawable="@color/gym_icon_bg" />
+    <foreground android:drawable="@drawable/gym_icon_fg" />
+</adaptive-icon>
+`
+const legacyPictureIcon = round => `${XML_HEAD}<layer-list ${ANDROID_NS}>
+    <item>
+        <shape android:shape="${round ? 'oval' : 'rectangle'}">
+            <solid android:color="@color/gym_icon_bg" />${round ? '' : '\n            <corners android:radius="8dp" />'}
+        </shape>
+    </item>
+    <item android:drawable="@drawable/${round ? 'gym_icon_legacy_round' : 'gym_icon_legacy'}" />
+</layer-list>
+`
+
 const adaptiveIcon = size => `${XML_HEAD}<!-- The gym's icon (scripts/gym-apk): its logo on the logo's own background. -->
 <adaptive-icon ${ANDROID_NS}>
     <background android:drawable="@color/gym_icon_bg" />
@@ -184,7 +209,7 @@ const splash = size => `${XML_HEAD}<layer-list ${ANDROID_NS}>
  * drawable-nodpi/gym_logo.<logo> (build.mjs writes it). Without a logo, the name and colour change
  * and the app keeps its own icons.
  */
-export function gymResFiles({ appName, primary, logo, launcherNames, background, iconBackground, logoSize }) {
+export function gymResFiles({ appName, primary, logo, launcherNames, background, iconBackground, logoSize, iconPictures = false }) {
   if (!HEX.test(primary || '')) throw new Error(`cor da academia inválida: ${primary}`)
   // The opening screen sits on the logo's own background (or the gym colour); the icon on white.
   const splashBg = HEX.test(background || '') ? background.toLowerCase() : primary.toLowerCase()
@@ -207,8 +232,8 @@ export function gymResFiles({ appName, primary, logo, launcherNames, background,
   }
   if (!logo) return files
   for (const n of launcherNames) {
-    files[`mipmap-anydpi-v26/${n}.xml`] = adaptiveIcon(logoSize)
-    files[`mipmap-anydpi/${n}.xml`] = legacyIcon(n.endsWith('_round'), logoSize)
+    files[`mipmap-anydpi-v26/${n}.xml`] = iconPictures ? adaptivePictureIcon : adaptiveIcon(logoSize)
+    files[`mipmap-anydpi/${n}.xml`] = iconPictures ? legacyPictureIcon(n.endsWith('_round')) : legacyIcon(n.endsWith('_round'), logoSize)
   }
   for (const dir of SPLASH_DIRS) files[`${dir}/splash.xml`] = splash(logoSize)
   return files
