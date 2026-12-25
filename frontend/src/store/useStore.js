@@ -1888,7 +1888,15 @@ export const useStore = create((set, get) => {
       } else { rejoined = false; adoptHold = false; localStorage.removeItem('gym_user') }
       set({ user: u })
       // Another account, or none: what is in flight was for the previous one (GHSA-656w-p99j-x8hf).
-      if ((u?.id ?? null) !== was) newSession()
+      if ((u?.id ?? null) !== was) {
+        newSession()
+        // The config's session part (trainer roles, a gym professor's mode) was the previous
+        // account's: dropped at once, so a student signing in after a professor on the same phone
+        // never sees the professor's screens, and asked again for this one.
+        const c = get().config
+        if (c && 'trainers' in c) { const { trainers, ...rest } = c; set({ config: rest }) }
+        if (c && u) get().refreshConfig()
+      }
       setSync({ held: adoptHold })
     },
 
