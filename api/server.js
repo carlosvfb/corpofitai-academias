@@ -61,6 +61,7 @@ import { gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
 import { staffRole } from './gyms/access.js';
 import { myGymsRoutes } from './gyms/my-gyms.js';
 import { brandRoutes } from './gyms/brand.js';
+import { apkBuildRoutes } from './gyms/apk-build.js';
 import { aiAllowed, coachBootstrap, gateCoachRoutes } from './gyms/ai.js';
 import { seedDemoGym } from './gyms/registry.js';
 import { dashboardRoutes } from './trainers/dashboard-routes.js';
@@ -3823,7 +3824,9 @@ const routes = {
   ...equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...turnstileRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, secret: SECRET, now: Date.now }),
   ...myGymsRoutes({ json, readSession, isAdmin, db: () => db }),
-  ...brandRoutes({ json, db: () => db }),
+  ...brandRoutes({ json, db: () => db, panelUrl: () => process.env.PANEL_URL || '' }),
+  // The super-admin's "Gerar APK" (GitHub Actions); GYM_BUILD_TOKEN opens only the build's own routes.
+  ...apkBuildRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now, token: () => process.env.GYM_BUILD_TOKEN || '' }),
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,

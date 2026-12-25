@@ -107,6 +107,8 @@ function signing() {
     if (!fs.existsSync(store)) fail(`A chave GYM_KEYSTORE não existe: ${store}`)
     return { store, storePass, alias, keyPass, test: false }
   }
+  // The automatic build (.github/workflows/gym-apk.yml) never falls back to the test key.
+  if (process.env.GYM_REQUIRE_KEY) fail('Falta a chave de assinatura (GYM_KEYSTORE): este build não pode sair com a chave de teste.')
   const debug = path.join(os.homedir(), '.android', 'debug.keystore')
   if (!fs.existsSync(debug)) fail('Sem GYM_KEYSTORE e sem a chave de teste do Android (~/.android/debug.keystore). Gere um build debug uma vez ou informe a chave.')
   return { store: debug, storePass: 'android', alias: 'androiddebugkey', keyPass: 'android', test: true }

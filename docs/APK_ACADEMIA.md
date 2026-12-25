@@ -43,3 +43,48 @@ e `GYM_KEY_PASSWORD`. Nunca commite a chave nem as senhas.
 
 As imagens dos exercícios são licenciadas só para o openGym. O script gera o app web sem elas e
 confere o APK arquivo por arquivo: se achar alguma, não salva nada.
+
+## Gerar o APK pelo painel (um clique)
+
+No super-admin, cada academia tem **Gerar APK**. O painel pede ao GitHub Actions o build
+(`.github/workflows/gym-apk.yml`), que roda o mesmo `scripts/gym-apk/build.mjs` com o nome, o logo e
+as cores atuais, assina com a chave real e envia o APK direto ao Blob privado do painel. Leva uns 5
+minutos; a linha da academia mostra "Gerando…" e se atualiza sozinha. Pronto, o APK novo substitui o
+anterior, e o app dos alunos mostra **Nova versão do app disponível**: baixa dentro do app, confere o
+SHA-256 e abre o instalador do Android por cima, sem perder nada. Se falhar, a linha mostra o motivo
+e o link do log no GitHub.
+
+A versão de cada build é a data e a hora (UTC), ex.: `2026.12.25.1430`, sempre maior que a anterior.
+
+### Configuração (uma vez)
+
+Segredos do repositório no GitHub (Settings > Secrets and variables > Actions > New repository secret):
+
+| Segredo | Valor |
+|---|---|
+| `GYM_KEYSTORE_B64` | o arquivo `.jks` em base64 (comando abaixo) |
+| `GYM_KEY_ALIAS` | `corpofitai` |
+| `GYM_KEYSTORE_PASSWORD` | a senha da chave |
+| `GYM_KEY_PASSWORD` | a mesma senha |
+| `GYM_BUILD_TOKEN` | um texto aleatório de 32+ caracteres, igual ao da Vercel |
+
+O `.jks` em base64, copiado para colar no GitHub:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\chaves\corpofitai.jks")) | Set-Clipboard
+```
+
+Variáveis na Vercel:
+
+| Projeto | Variável | Valor |
+|---|---|---|
+| painel (corpofitaiadm) | `GYM_BUILD_TOKEN` | o mesmo do GitHub |
+| painel (corpofitaiadm) | `GITHUB_DISPATCH_TOKEN` | token do GitHub (fine-grained), só este repositório, permissão **Actions: Read and write** |
+| API (apicfia) | `GYM_BUILD_TOKEN` | o mesmo do GitHub |
+| API (apicfia) | `PANEL_URL` | `https://corpofitaiadm.vercel.app` (o link de atualização do app) |
+
+Opcionais: `GITHUB_REPO` e `GITHUB_REF` no painel; `PANEL_URL` e `GYM_API_URL` como variáveis do
+repositório no GitHub, se os endereços mudarem.
+
+O token do build não é sessão: só abre o envio do APK pelo workflow e o registro dele na API. A chave
+nunca sai dos segredos do GitHub; o workflow a grava num arquivo temporário e apaga no fim.

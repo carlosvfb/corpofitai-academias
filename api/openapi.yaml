@@ -1943,6 +1943,99 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+  /api/admin/academias/apk-build:
+    post:
+      tags: [admin]
+      operationId: adminGymApkBuild
+      summary: 'Admin: mark a gym APK build as started (or the request as failed)'
+      description: |
+        The panel calls this before asking GitHub Actions to build the gym's APK
+        (.github/workflows/gym-apk.yml), and again with `failed` when GitHub refuses. Only one build
+        per gym at a time, unless the last one never reported back in 45 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                version: { type: string, maxLength: 32 }
+                failed: { type: object, properties: { error: { type: string } } }
+      responses:
+        '200': { description: Recorded. }
+        '400':
+          description: `apk-version`, the version is not plain.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: `not-found`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: `building`, a build is already running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /api/academias/apk-ci:
+    get:
+      tags: [admin]
+      operationId: gymApkForPanel
+      summary: The current APK of an active gym, for the panel's student download
+      description: Bearer GYM_BUILD_TOKEN only (never a session).
+      parameters:
+        - { name: slug, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '{ id, slug, apk }' }
+        '401':
+          description: `build-token`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: `not-found`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      tags: [admin]
+      operationId: gymApkBuildResult
+      summary: The build's result, sent by the panel for the GitHub workflow
+      description: |
+        Bearer GYM_BUILD_TOKEN only. `{ id, apk }` records the new APK (same rules as the admin's
+        upload; recorded as by `build`) and ends the build; `{ id, failed: { error, logUrl } }` marks
+        it failed. Returns the previous record so the panel deletes the replaced file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                apk: { type: object }
+                failed: { type: object, properties: { error: { type: string }, logUrl: { type: string } } }
+      responses:
+        '200': { description: Recorded. }
+        '400':
+          description: The APK record breaks the rules (`apk-path`, `apk-size`, `apk-version`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: `build-token`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: `not-found`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/admin/user/password-reset:
     post:
       tags: [admin, password]

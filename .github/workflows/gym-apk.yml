@@ -1,0 +1,99 @@
+# The APK of one gym, built when the super-admin presses "Gerar APK" in the panel
+# (painel/app/api/apk/[gymId]/build). Same build as scripts/gym-apk/build.mjs on a laptop: the gym's
+# name, logo and colours from the API, signed with the real key, no licensed exercise media. When it
+# is done the APK goes straight to the panel's private Vercel Blob and replaces the gym's APK; a
+# failure is reported to the panel with a link to this run. docs/APK_ACADEMIA.md.
+#
+# Repository secrets: GYM_KEYSTORE_B64 (the .jks in base64), GYM_KEYSTORE_PASSWORD, GYM_KEY_ALIAS,
+# GYM_KEY_PASSWORD and GYM_BUILD_TOKEN (the same value as in the panel's and the API's Vercel env).
+# Optional repository variables: PANEL_URL and GYM_API_URL.
+name: APK da academia
+run-name: APK ${{ inputs.academia }} ${{ inputs.versao }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      academia:
+        description: Endereço da academia (ex. demo-fit)
+        required: true
+        type: string
+      gym_id:
+        description: Id da academia (g_...)
+        required: true
+        type: string
+      versao:
+        description: Versão do app (o painel manda data e hora)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gym-apk-${{ inputs.academia }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ACADEMIA: ${{ inputs.academia }}
+      GYM_ID: ${{ inputs.gym_id }}
+      VERSAO: ${{ inputs.versao }}
+      PANEL_URL: ${{ vars.PANEL_URL || 'https://corpofitaiadm.vercel.app' }}
+      GYM_API_URL: ${{ vars.GYM_API_URL || 'https://apicfia.vercel.app' }}
+      GYM_BUILD_TOKEN: ${{ secrets.GYM_BUILD_TOKEN }}
+      LOG_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      # The inputs reach the shell only as environment variables, and only in these shapes.
+      - name: Check the inputs
+        run: |
+          [[ "$ACADEMIA" =~ ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$ ]] || { echo "academia inválida"; exit 1; }
+          [[ "$GYM_ID" =~ ^g_[A-Za-z0-9_-]{1,40}$ ]] || { echo "id inválido"; exit 1; }
+          [[ "$VERSAO" =~ ^[0-9A-Za-z.+_-]{1,32}$ ]] || { echo "versão inválida"; exit 1; }
+          [ "${#GYM_BUILD_TOKEN}" -ge 32 ] || { echo "falta o segredo GYM_BUILD_TOKEN"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            painel/package-lock.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      - name: Install
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund --prefix frontend
+          npm ci --ignore-scripts --no-audit --no-fund --prefix painel
+      - name: Signing key and Android SDK
+        env:
+          GYM_KEYSTORE_B64: ${{ secrets.GYM_KEYSTORE_B64 }}
+        run: |
+          [ -n "$GYM_KEYSTORE_B64" ] || { echo "falta o segredo GYM_KEYSTORE_B64"; exit 1; }
+          printf '%s' "$GYM_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gym.jks"
+          echo "sdk.dir=$ANDROID_HOME" > frontend/android/local.properties
+      - name: Build the APK
+        env:
+          GYM_KEYSTORE_PASSWORD: ${{ secrets.GYM_KEYSTORE_PASSWORD }}
+          GYM_KEY_ALIAS: ${{ secrets.GYM_KEY_ALIAS }}
+          GYM_KEY_PASSWORD: ${{ secrets.GYM_KEY_PASSWORD }}
+        run: |
+          GYM_KEYSTORE="$RUNNER_TEMP/gym.jks" GYM_REQUIRE_KEY=1 \
+            node scripts/gym-apk/build.mjs --academia "$ACADEMIA" --api "$GYM_API_URL" --versao "$VERSAO" --saida "$RUNNER_TEMP/apk"
+      - name: Send it to the panel
+        run: node scripts/gym-apk/ci-upload.mjs --gym "$GYM_ID" --academia "$ACADEMIA" --versao "$VERSAO" --dir "$RUNNER_TEMP/apk" --painel "$PANEL_URL"
+      - name: Tell the panel it failed
+        if: failure()
+        run: node scripts/gym-apk/ci-upload.mjs --gym "$GYM_ID" --painel "$PANEL_URL" --falhou "O build falhou no GitHub. Veja o log." --log "$LOG_URL" || true
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/gym.jks"

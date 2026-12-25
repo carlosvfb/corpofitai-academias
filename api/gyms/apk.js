@@ -39,7 +39,9 @@ export function parseApk(input, { gymId, now, userId }) {
   const filename = typeof input.filename === 'string'
     ? input.filename.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 80)
     : '';
-  return { ok: true, value: { pathname, filename, size, version, uploadedAt: now, uploadedBy: userId } };
+  // O SHA-256 do arquivo (o build automático manda): o app confere o download antes de instalar.
+  const sha256 = typeof input.sha256 === 'string' && /^[0-9a-f]{64}$/.test(input.sha256) ? input.sha256 : '';
+  return { ok: true, value: { pathname, filename, size, version, ...(sha256 ? { sha256 } : {}), uploadedAt: now, uploadedBy: userId } };
 }
 
 /** O nome do arquivo no download: `<slug>-<versão>.apk`. */

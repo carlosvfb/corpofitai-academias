@@ -1,18 +1,19 @@
 'use client'
 // Cadastro das academias (super-admin). Cada academia ganha um endereço (slug), cores da marca
 // e situação. O app nativo de cada uma é gerado a partir desses dados.
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { call } from '@/lib/client.ts'
 import { GYM_STATUS } from '@/lib/labels.ts'
 import type { ApkRecord } from '@/lib/apk.ts'
+import type { ApkBuild } from '@/lib/apk-build.ts'
 import ApkCell from '@/components/ApkCell.tsx'
 import BrandCell from '@/components/BrandCell.tsx'
 import AiCell from '@/components/AiCell.tsx'
 
 type Gym = {
   id: string; slug: string; name: string; appName?: string; logoUrl?: string; aiEnabled?: boolean; city: string; contact: string; status: string; demo?: boolean
-  brand: { primary: string; accent: string }; apk?: ApkRecord | null
+  brand: { primary: string; accent: string }; apk?: ApkRecord | null; apkBuild?: ApkBuild | null
 }
 
 const EMPTY = { name: '', appName: '', slug: '', city: '', contact: '', primary: '#d4ff3a', accent: '#3ddc84' }
@@ -27,6 +28,8 @@ export default function AdminAcademias() {
 
   const load = () => call<{ gyms: Gym[] }>('/api/admin/academias').then(r => setGyms(r.gyms)).catch(e => setError(e.message))
   useEffect(() => { load() }, [])
+  // A releitura silenciosa enquanto um APK é gerado (components/ApkCell.tsx).
+  const refresh = useCallback(() => { call<{ gyms: Gym[] }>('/api/admin/academias').then(r => setGyms(r.gyms)).catch(() => {}) }, [])
 
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
 
@@ -97,7 +100,7 @@ export default function AdminAcademias() {
                   onError={msg => { setNotice(""); setError(msg) }}
                 />
                 <ApkCell
-                  gymId={g.id} gymName={g.name} apk={g.apk}
+                  gymId={g.id} gymName={g.name} apk={g.apk} build={g.apkBuild} onRefresh={refresh}
                   onChange={msg => { setError(''); setNotice(msg); load() }}
                   onError={msg => { setNotice(''); setError(msg) }}
                 />

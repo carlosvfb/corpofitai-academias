@@ -4909,3 +4909,8 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .ep-warn{background:rgba(255,149,0,.14);color:var(--orange-ink)}
 .ep-bad{background:rgba(255,59,48,.14);color:var(--red)}
 .ep-status strong{color:inherit}
+
+/* A gym's app: its newer APK on Home (components/GymUpdateBanner.jsx). */
+.gym-update { border: 1px solid var(--acc); }
+.gym-update-title { font-weight: 600; margin-bottom: 4px; }
+.gym-update-error { color: var(--red); margin-top: 6px; }

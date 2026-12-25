@@ -39,6 +39,9 @@ function cleanBrand(v) {
     },
     // The app version the super-admin published, and whether the gym includes the AI Coach.
     version: text(v.version, 32),
+    // Where the app downloads that version, and its SHA-256 (lib/gym-update.js): both or neither.
+    apkUrl: /^https:\/\//.test(text(v.apkUrl, 500)) && /^[0-9a-f]{64}$/.test(v.apkSha256 || '') ? text(v.apkUrl, 500) : '',
+    apkSha256: /^https:\/\//.test(text(v.apkUrl, 500)) && /^[0-9a-f]{64}$/.test(v.apkSha256 || '') ? v.apkSha256 : '',
     ai: v.ai === true,
   }
 }

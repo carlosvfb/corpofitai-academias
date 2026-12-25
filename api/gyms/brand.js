@@ -18,7 +18,8 @@ export function appNameOf(gym) {
   return (own || String(gym.name || '').trim()).slice(0, APP_NAME_MAX).trim();
 }
 
-export function publicBrand(gym) {
+export function publicBrand(gym, { panelUrl = '' } = {}) {
+  const panel = /^https:\/\/[^/]+$/.test(panelUrl) ? panelUrl : '';
   return {
     slug: gym.slug,
     name: gym.name,
@@ -28,19 +29,23 @@ export function publicBrand(gym) {
     brand: { primary: gym.brand?.primary, accent: gym.brand?.accent },
     // A versão do app que o super-admin publicou (o APK da academia); vazio = sem APK ainda.
     version: gym.apk?.version || '',
+    // Onde o app baixa essa versão para se atualizar (o painel entrega o APK do Blob privado).
+    apkUrl: gym.apk && panel ? `${panel}/api/apk/publico/${gym.slug}` : '',
+    // O SHA-256 dessa versão: o app só instala o arquivo baixado se bater (vazio = sem atualização pelo app).
+    apkSha256: gym.apk?.sha256 || '',
     // Se a academia inclui a IA: o app mostra o Coach só quando é verdade.
     ai: !!gym.aiEnabled
   };
 }
 
-export function brandRoutes({ json, db }) {
+export function brandRoutes({ json, db, panelUrl = () => '' }) {
   return {
     // GET /api/academia/marca?slug=demo-fit. Academia pausada não aparece: o app cai na marca padrão.
     'GET /api/academia/marca': async (req, res) => {
       const slug = new URL(req.url, 'http://x').searchParams.get('slug') || '';
       const gym = SLUG.test(slug) ? (db().gyms || []).find(g => g.slug === slug && g.status !== 'paused') : null;
       if (!gym) return json(res, 404, { error: 'academia não encontrada' });
-      json(res, 200, { gym: publicBrand(gym) });
+      json(res, 200, { gym: publicBrand(gym, { panelUrl: panelUrl() }) });
     }
   };
 }

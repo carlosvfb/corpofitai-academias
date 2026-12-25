@@ -24,9 +24,9 @@ test('the app name falls back to the gym name, cut to what fits under an icon', 
   assert.equal(appNameOf({ name: 'Alfa', appName: '   ' }), 'Alfa');
 });
 
-test('public branding has only what the app shows, never staff, contact or the APK', () => {
+test('public branding has only what the app shows, never staff, contact or where the APK is stored', () => {
   const b = publicBrand(GYM);
-  assert.deepEqual(Object.keys(b).sort(), ['ai', 'appId', 'appName', 'brand', 'logoUrl', 'name', 'slug', 'version']);
+  assert.deepEqual(Object.keys(b).sort(), ['ai', 'apkSha256', 'apkUrl', 'appId', 'appName', 'brand', 'logoUrl', 'name', 'slug', 'version']);
   assert.equal(b.appId, `${APP_ID_PREFIX}.demo_fit`);
 });
 

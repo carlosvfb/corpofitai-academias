@@ -11,6 +11,7 @@
 
 import { logRequest } from './net-log.js'
 import { MOBILE } from './mobile.js'
+import { nativeShell } from './native-shell.js'
 import { APK_VARIANTS, APK_VARIANT } from './apk-variant.js'
 
 // Which repository's releases update this build: openGym's own, unless the build names another —
@@ -217,7 +218,8 @@ const installPlugin = async () => {
  *   download from `url` fails or the file it gave is refused (an error page saved as the APK)
  */
 export async function downloadAndInstall(url, expectedHash, onProgress = null, apiUrl = null) {
-  if (!MOBILE) {
+  // The phone build, or a gym's app (its update comes from the gym, components/GymUpdateBanner.jsx).
+  if (!nativeShell()) {
     window.open(RELEASES_PAGE, '_blank', 'noopener')
     return
   }
