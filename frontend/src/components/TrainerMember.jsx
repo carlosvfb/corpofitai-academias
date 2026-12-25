@@ -136,11 +136,12 @@ function Workouts({ d, onComment, onEdit, onLog, onMore, more, levels }) {
   </>
 }
 
-function Plan({ d, onAssign, onRemove, levels }) {
+function Plan({ d, onAssign, onRemove, onBuild, pro, levels }) {
   const p = d.plans
   const name = id => p.routines.find(r => r.id === id)?.name
   const order = weekOrder(weekStartOf(p))
   return <>
+    {onBuild && <Button variant="primary" icon={p.routines.length ? 'pencil' : 'plus'} onClick={onBuild}>{p.routines.length ? 'Editar treino' : 'Montar treino completo'}</Button>}
     <div className="tr-card">
       <div className="tr-card-t">{t('Week plan')}</div>
       <div className="tr-week-grid">
@@ -160,10 +161,11 @@ function Plan({ d, onAssign, onRemove, levels }) {
       {p.routines.map(r => <div key={r.id} className="tr-line">
         <span className="tr-line-t">{r.name}{r._by && <span className="tr-badge">{t('from {0}', r._by.name)}</span>}</span>
         <span className="tr-line-v muted">{t('{0} exercises', r.ex.length)}</span>
-        {onRemove && levels?.plans !== 'view' && r.origin?.kind === 'trainer' && <button className="tr-x" onClick={() => onRemove(r)} aria-label={t('Remove {0}', r.name)}><Icon name="xmark" /></button>}
+        {onBuild && <button className="tr-x" onClick={onBuild} aria-label={'Editar ' + r.name}><Icon name="pencil" /></button>}
+        {onRemove && levels?.plans !== 'view' && (pro || r.origin?.kind === 'trainer') && <button className="tr-x" onClick={() => onRemove(r)} aria-label={t('Remove {0}', r.name)}><Icon name="xmark" /></button>}
       </div>)}
     </div>
-    {onAssign && <Button variant="primary" icon="plus" onClick={onAssign}>{levels?.plans === 'apply' ? t('Assign a routine') : t('Suggest a routine')}</Button>}
+    {onAssign && <Button variant={onBuild ? 'plain' : 'primary'} icon="plus" onClick={onAssign}>{pro ? 'Enviar uma rotina sua' : levels?.plans === 'apply' ? t('Assign a routine') : t('Suggest a routine')}</Button>}
   </>
 }
 
@@ -217,17 +219,18 @@ function Activity({ d }) {
  * `d` is a projection (GET /api/trainer/member or /api/sharing/preview). The handlers are optional:
  * without them the view is read-only (the member's preview, a gym lead).
  */
-export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, preview = false }) {
+export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onAssign, onBuild, onWeigh, onMeasure, onRemoveRoutine, onDisconnect, onMore, more, preview = false, pro = false }) {
   const shared = useMemo(() => new Set(d.shared || []), [d])
   const tabs = useMemo(() => [
     { value: 'overview', label: t('Overview') },
     shared.has('workouts') && { value: 'workouts', label: t('Workouts') },
-    shared.has('plans') && { value: 'plan', label: t('Plan') },
+    shared.has('plans') && { value: 'plan', label: pro ? 'Treino' : t('Plan') },
     (shared.has('bodyweight') || shared.has('measurements')) && { value: 'body', label: t('Body') },
     shared.has('notes') && { value: 'notes', label: t('Notes') },
     !preview && { value: 'activity', label: t('You') },
-  ].filter(Boolean), [shared, preview])
-  const [tab, setTab] = useState('overview')
+  ].filter(Boolean), [shared, preview, pro])
+  // A professor comes to build the training: open on it.
+  const [tab, setTab] = useState(pro && shared.has('plans') ? 'plan' : 'overview')
   useEffect(() => { if (!tabs.some(x => x.value === tab)) setTab('overview') }, [tabs])
   const notShared = CATEGORY_IDS.filter(c => !shared.has(c))
   const levels = d.levels || {}
@@ -245,7 +248,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
     <div className="tr-pane" key={tab}>
       {tab === 'overview' && <Overview d={d} />}
       {tab === 'workouts' && <Workouts d={d} onComment={onComment} onEdit={onEdit} onLog={onLog} onMore={onMore} more={more} levels={levels} />}
-      {tab === 'plan' && d.plans && <Plan d={d} onAssign={onAssign} onRemove={onRemoveRoutine} levels={levels} />}
+      {tab === 'plan' && d.plans && <Plan d={d} onAssign={onAssign} onRemove={onRemoveRoutine} onBuild={onBuild} pro={pro} levels={levels} />}
       {tab === 'body' && <Body d={d} onWeigh={onWeigh} onMeasure={onMeasure} levels={levels} />}
       {tab === 'notes' && <Notes d={d} />}
       {tab === 'activity' && <Activity d={d} />}
@@ -253,7 +256,7 @@ export default function TrainerMember({ d, onBack, onComment, onEdit, onLog, onA
         <p className="tr-empty">{d.nutrition?.status === 'ok' ? t('Linked. Numbers arrive with the next version of openNutrition.') : t('Shared, but no nutrition app is linked yet.')}</p></div>}
       {tab === 'overview' && shared.has('photos') && <TrainerPhotos photos={d.photos} memberId={preview ? null : d.member?.id} />}
     </div>
-    {notShared.length > 0 && <p className="tr-foot">{t('Not shared: {0}. {1} decides.', notShared.map(categoryLabel).join(', '), d.member?.name || '')}</p>}
+    {notShared.length > 0 && !pro && <p className="tr-foot">{t('Not shared: {0}. {1} decides.', notShared.map(categoryLabel).join(', '), d.member?.name || '')}</p>}
     {onDisconnect && <div className="tr-foot-a"><Button variant="plain" size="sm" icon="signOut" className="tr-danger" onClick={onDisconnect}>{t('Disconnect')}</Button></div>}
   </div>
 }

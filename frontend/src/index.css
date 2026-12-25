@@ -4914,3 +4914,19 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .gym-update { border: 1px solid var(--acc); }
 .gym-update-title { font-weight: 600; margin-bottom: 4px; }
 .gym-update-error { color: var(--red); margin-top: 6px; }
+
+/* The professor's program builder (components/ProgramBuilder.jsx) */
+.pb .tr-card{margin-bottom:12px}
+.pb-day-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.pb-day-top input{flex:1;min-width:0;font-weight:600}
+.pb-day-badge{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:#fff;font-weight:700}
+.pb-label{font-size:var(--fs-footnote);color:var(--label-2);margin:10px 0 6px;letter-spacing:var(--ls-small)}
+.pb-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pb-chip{border:1px solid var(--sep);background:var(--surface-2);color:var(--label);border-radius:999px;padding:7px 12px;font:inherit;font-size:var(--fs-footnote);cursor:pointer;text-transform:capitalize}
+.pb-chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.pb-tpl{font-weight:600;padding:9px 16px}
+.pb-ex{padding:10px 0;border-top:1px solid var(--sep)}
+.pb-ex-top{display:flex;align-items:center;gap:4px}
+.pb-ex-n{flex:1;min-width:0;font-weight:500}
+.pb-ex-cfg{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+.pb-day-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

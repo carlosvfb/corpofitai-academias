@@ -215,7 +215,7 @@ probe who exists), and 403 `not-shared` to someone who was and is not any more.
 ## Changes, suggestions and Undo
 
 A trainer never sends a document. `POST /api/trainer/ops` carries up to 20 whitelisted ops
-(`api/trainers/ops.js`): `routine.put` (new or an existing routine), `routine.remove` (also takes it
+(`api/trainers/ops.js`): `routine.put` (new or an existing routine; a new one may carry its own `newId`, so a `week.set` in the same batch can name it), `routine.remove` (also takes it
 off the week), `week.set`, `bodyweight.put`, `measurement.put`, `workout.add`, `workout.edit` (a
 correction of a logged workout: its name and the weight, reps or tick of sets it already has, each
 addressed by position with its exercise id, so a workout that changed shape since is refused with

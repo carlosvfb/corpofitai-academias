@@ -22,6 +22,7 @@ import { Section, Row, Button, SearchField, Segmented, Check, TextField, openSel
 import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
 import { professorMode } from '../lib/professor-mode.js'
+import ProgramBuilder from '../components/ProgramBuilder.jsx'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
 
 // Held for this visit of the dashboard only (never stored): going from the list to a member and
@@ -253,6 +254,8 @@ function Detail({ id, entry, onBack, reloadList, pro }) {
     onMore={older}
     onComment={levels.workouts !== 'off' && mine ? w => openSheet(close => <CommentSheet member={member} workout={w} close={close} done={load} />) : null}
     onAssign={writable('plans') && mine ? () => openSheet(close => <AssignSheet members={[asMember]} close={close} done={load} />) : null}
+    onBuild={pro && levels.plans === 'apply' && mine && d.plans ? () => openSheet(close => <ProgramBuilder member={member} plans={d.plans} customEx={d.customEx} close={close} done={load} />, { wide: true }) : null}
+    pro={!!pro}
     onWeigh={writable('bodyweight') && mine ? () => openSheet(close => <WeighSheet member={member} unit={d.unit} level={levels.bodyweight} close={close} done={load} />) : null}
     onEdit={writable('workouts') && mine ? w => openSheet(close => <WorkoutEditSheet member={member} workout={w} customEx={d.customEx} unit={d.unit} level={levels.workouts} close={close} done={load} />) : null}
     onLog={writable('workouts') && mine ? () => openSheet(close => <WorkoutAddSheet member={member} recent={recentIds(d)} customEx={d.customEx} unit={d.unit} level={levels.workouts} close={close} done={load} />) : null}

@@ -257,3 +257,17 @@ test('nutrition: reads openNutrition\'s own summary.v1 names (energy, carbohydra
     { date: '2026-10-05', kcal: 2512, protein: 171, carbs: 280, fat: null, target: { kcal: 2600, protein: 170 }, logged: true, proteinMeals: 4 });
   assert.equal(cleanDay({ date: '2026-10-05', kcal: null }).kcal, null);
 });
+
+test('a new routine can carry its own id, so the same batch can put it on the week', () => {
+  assert.throws(() => cleanOps([{ op: 'routine.put', id: 'r1', newId: 'tr_x', routine: { name: 'A', ex: [] } }]), /new routine id/);
+  assert.throws(() => cleanOps([{ op: 'routine.put', newId: 'bad id!', routine: { name: 'A', ex: [] } }]), /new routine id/);
+  const S = base();
+  const ops = cleanOps([
+    { op: 'routine.put', newId: 'tr_legs', routine: { name: 'Treino B', ex: [{ id: 'squat', sets: 4, reps: 10 }] } },
+    { op: 'week.set', day: 3, ids: ['tr_legs'] },
+  ]);
+  applyOps(S, ops, { by, t: 20 });
+  assert.equal(S.routines.find(r => r.id === 'tr_legs')?.name, 'Treino B');
+  assert.deepEqual([].concat(S.week[3]), ['tr_legs']);
+  assert.throws(() => applyOps(S, cleanOps([{ op: 'routine.put', newId: 'r1', routine: { name: 'X', ex: [] } }]), { by, t: 30 }), /taken/);
+});

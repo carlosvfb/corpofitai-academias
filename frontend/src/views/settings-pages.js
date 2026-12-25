@@ -91,7 +91,8 @@ export function pageVisible(page, ctx) {
   // openGym Offline (lib/build-caps.js) has no network: nothing that needs a server or a connection.
   if (ctx.offline && (page === 'zepp' || page === 'api-tokens' || page === 'trainer')) return false
   // Only on a server that offers trainers, signed in: there is nobody to share with otherwise.
-  if (page === 'trainer') return !!ctx.trainers && !!ctx.user && !ctx.demo
+  // Not in a gym's app: there the gym's professors see its students by themselves (api/gyms/trainers-bridge.js).
+  if (page === 'trainer') return !!ctx.trainers && !!ctx.user && !ctx.demo && !ctx.gymBrand
   // Signed in to a server that offers scoped tokens (API_TOKENS, on unless switched off).
   if (page === 'api-tokens') return !!ctx.apiTokens && !!ctx.user && !ctx.demo && !ctx.gymBrand
   // The phone apps' watch pages, together: there whenever one of them is.

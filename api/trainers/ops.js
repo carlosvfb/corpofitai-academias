@@ -91,7 +91,12 @@ export function cleanOps(raw) {
   return raw.map(o => {
     if (!isMap(o) || !(o.op in OP_CATEGORY) || INTERNAL.has(o.op)) throw bad('unknown op');
     switch (o.op) {
-      case 'routine.put': return { op: o.op, ...(o.id != null ? (idOk(o.id) ? { id: o.id } : (() => { throw bad('bad routine id'); })()) : {}), routine: cleanRoutine(o.routine), ...trainerOrigin(o.origin) };
+      case 'routine.put': {
+        if (o.id != null && !idOk(o.id)) throw bad('bad routine id');
+        // A new routine with an id the client chose, so a week.set in the same batch can point at it.
+        if (o.newId != null && (o.id != null || !idOk(o.newId))) throw bad('bad new routine id');
+        return { op: o.op, ...(o.id != null ? { id: o.id } : {}), ...(o.newId != null ? { newId: o.newId } : {}), routine: cleanRoutine(o.routine), ...trainerOrigin(o.origin) };
+      }
       case 'routine.remove': if (!idOk(o.id)) throw bad('bad routine id'); return { op: o.op, id: o.id };
       case 'week.set': {
         const day = Number(o.day);
@@ -203,6 +208,10 @@ export function applyOps(S, ops, { by, t, rand = crypto.randomBytes } = {}) {
           if (prev) id = prev.id;
         }
         if (id != null && findIn(S, 'routines', id) < 0) throw new OpError(404, 'no-routine', 'no such routine');
+        if (id == null && o.newId != null) {
+          if (findIn(S, 'routines', o.newId) >= 0) throw new OpError(409, 'id-taken', 'that routine id is taken');
+          id = o.newId;
+        }
         if (id == null) id = newId('tr_', rand);
         const before = snapshot(S, 'routines', id);
         const value = { ...(before || {}), ...o.routine, id, ...(origin ? { origin } : {}), ...(label ? { _by: label } : {}) };
