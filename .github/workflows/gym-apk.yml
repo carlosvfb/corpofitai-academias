@@ -4,7 +4,7 @@
 # is done the APK goes straight to the panel's private Vercel Blob and replaces the gym's APK; a
 # failure is reported to the panel with a link to this run. docs/APK_ACADEMIA.md.
 #
-# Repository secrets: GYM_KEYSTORE_B64 (the .jks in base64), GYM_KEYSTORE_PASSWORD, GYM_KEY_ALIAS,
+# Secrets (environment "secret", or the repository): GYM_KEYSTORE_B64 (the .jks in base64), GYM_KEYSTORE_PASSWORD, GYM_KEY_ALIAS,
 # GYM_KEY_PASSWORD and GYM_BUILD_TOKEN (the same value as in the panel's and the API's Vercel env).
 # Optional repository variables: PANEL_URL and GYM_API_URL.
 name: APK da academia
@@ -36,6 +36,9 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    # The signing key and GYM_BUILD_TOKEN live in this environment's secrets (repository secrets of
+    # the same names work too). It has no reviewers or wait timer: the panel's button starts it.
+    environment: secret
     timeout-minutes: 40
     env:
       ACADEMIA: ${{ inputs.academia }}

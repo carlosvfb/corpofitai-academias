@@ -58,7 +58,7 @@ A versão de cada build é a data e a hora (UTC), ex.: `2026.12.25.1430`, sempre
 
 ### Configuração (uma vez)
 
-Segredos do repositório no GitHub (Settings > Secrets and variables > Actions > New repository secret):
+Segredos no GitHub: no ambiente `secret` (Settings > Environments > secret > Add environment secret) ou como segredos do repositório (Settings > Secrets and variables > Actions):
 
 | Segredo | Valor |
 |---|---|
