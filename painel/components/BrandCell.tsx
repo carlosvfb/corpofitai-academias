@@ -4,7 +4,8 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { uploadPresigned } from '@vercel/blob/client'
 import { call } from '@/lib/client.ts'
-import { LOGO_TYPES, MAX_LOGO_BYTES, logoPathFor } from '@/lib/logo.ts'
+import { logoPathFor } from '@/lib/logo.ts'
+import { prepareLogo } from '@/lib/logo-prepare.ts'
 
 export type BrandGym = {
   id: string; name: string; appName?: string; logoUrl?: string
@@ -16,6 +17,7 @@ type Props = { gym: BrandGym; onChange: (msg: string) => void; onError: (msg: st
 export default function BrandCell({ gym, onChange, onError }: Props) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
   const [appName, setAppName] = useState(gym.appName || '')
   const [primary, setPrimary] = useState(gym.brand?.primary || '#7c5cff')
   const [accent, setAccent] = useState(gym.brand?.accent || '#22c55e')
@@ -31,14 +33,15 @@ export default function BrandCell({ gym, onChange, onError }: Props) {
   }
 
   async function sendLogo() {
-    const file = fileRef.current?.files?.[0]
-    if (!file) return
-    if (!LOGO_TYPES.includes(file.type)) return onError('O logo precisa ser PNG, JPEG ou WebP.')
-    if (file.size > MAX_LOGO_BYTES) return onError('O logo precisa ter até 1 MB.')
-    const pathname = logoPathFor(gym.id, file.type, Date.now().toString(36))
-    if (!pathname) return onError('Tipo de imagem não aceito.')
+    const picked = fileRef.current?.files?.[0]
+    if (!picked) return
     setBusy(true)
+    setSending(true)
     try {
+      // Qualquer imagem: o navegador reduz e converte antes de enviar (lib/logo-prepare.ts).
+      const file = await prepareLogo(picked)
+      const pathname = logoPathFor(gym.id, file.type, Date.now().toString(36))
+      if (!pathname) throw new Error('Tipo de imagem não aceito.')
       const blob = await uploadPresigned(pathname, file, {
         access: 'private',
         handleUploadUrl: '/api/logo/upload',
@@ -52,7 +55,7 @@ export default function BrandCell({ gym, onChange, onError }: Props) {
       if (!res.ok) throw new Error(body.error || 'Não foi possível salvar o logo.')
       onChange(`Logo de "${gym.name}" atualizado.`)
     } catch (err) { onError((err as Error).message || 'O envio do logo falhou.') }
-    finally { setBusy(false); if (fileRef.current) fileRef.current.value = '' }
+    finally { setBusy(false); setSending(false); if (fileRef.current) fileRef.current.value = '' }
   }
 
   async function removeLogo() {
@@ -88,8 +91,9 @@ export default function BrandCell({ gym, onChange, onError }: Props) {
           <div className="field"><label htmlFor={`ba-${gym.id}`}>Cor de destaque</label><input id={`ba-${gym.id}`} className="input" type="color" value={accent} onChange={e => setAccent(e.target.value)} disabled={busy} /></div>
           <button className="btn btn-sm btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar marca'}</button>
           <div className="brand-logo">
-            <label htmlFor={`lg-${gym.id}`}>Logo (PNG, JPEG ou WebP, quadrado, de preferência 512×512 ou maior, até 1 MB)</label>
-            <input id={`lg-${gym.id}`} ref={fileRef} className="input" type="file" accept={LOGO_TYPES.join(',')} onChange={sendLogo} disabled={busy} />
+            <label htmlFor={`lg-${gym.id}`}>Logo (qualquer imagem: PNG, JPEG, WebP ou SVG; o painel ajusta o tamanho. De preferência quadrado, 512×512 ou maior)</label>
+            <input id={`lg-${gym.id}`} ref={fileRef} className="input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif" onChange={sendLogo} disabled={busy} />
+            {sending && <span className="hint">Enviando o logo…</span>}
             {gym.logoUrl && <button type="button" className="btn btn-sm" onClick={removeLogo} disabled={busy}>Tirar logo</button>}
           </div>
           <p className="hint">Nome, cores e logo aparecem no app do aluno na hora. O ícone e o nome na tela inicial do celular só mudam num APK novo.</p>
