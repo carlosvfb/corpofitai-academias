@@ -118,7 +118,8 @@ export default function Login() {
     {/* The official lockup (assets/logo), not an icon from the app's set. */}
     {gym
       ? <h1 style={{ margin: '0 0 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, fontSize: 22 }}>
-          {gym.logoUrl && <img src={gym.logoUrl} alt='' width={72} height={72} style={{ borderRadius: 18, objectFit: 'cover' }} />}
+          {/* The whole logo at its own proportions, never cropped: a wide or tall logo keeps every letter. */}
+          {gym.logoUrl && <img src={gym.logoUrl} alt='' style={{ display: 'block', width: 'auto', height: 'auto', maxWidth: 'min(200px, 60vw)', maxHeight: 120, objectFit: 'contain', borderRadius: 14, marginTop: 18 }} />}
           {gym.name || gym.appName}
         </h1>
       : <h1 style={{ margin: '0 0 10px', display: 'flex', justifyContent: 'center' }}><BrandLogo size={36} /></h1>}
