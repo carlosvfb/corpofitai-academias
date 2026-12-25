@@ -176,7 +176,7 @@ test('a trainer deleting their account leaves the members their log, without the
 });
 
 test('TRAINERS off: every new route is a 404 the app can read, config says nothing', async t => {
-  const { call } = await start(t, { TRAINERS: '' });
+  const { call } = await start(t, { TRAINERS: 'off' });
   assert.equal((await call('u_lea', 'GET', '/api/config')).body.trainers, undefined);
   for (const [m, p] of [['GET', '/api/sharing'], ['POST', '/api/sharing/code'], ['GET', '/api/trainer'], ['POST', '/api/trainer/codes'], ['GET', '/api/admin/gyms'], ['POST', '/api/admin/gyms/new']]) {
     const r = await call(m === 'GET' ? 'u_lea' : 'u_admin', m, p, m === 'POST' ? {} : undefined);

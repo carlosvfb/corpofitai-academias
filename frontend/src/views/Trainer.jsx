@@ -21,6 +21,7 @@ import { confirmSheet } from '../sheets.jsx'
 import { Section, Row, Button, SearchField, Segmented, Check, TextField, openSelectSheet } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import TrainerMember, { Avatar, FlagPill } from '../components/TrainerMember.jsx'
+import { professorMode } from '../lib/professor-mode.js'
 import { InviteSheet, GymCodeSheet, AssignSheet, CommentSheet, WeighSheet, WorkoutEditSheet, WorkoutAddSheet, MeasureSheet } from '../components/TrainerSheets.jsx'
 
 // Held for this visit of the dashboard only (never stored): going from the list to a member and
@@ -101,7 +102,8 @@ function Requests({ overview, reload }) {
   </Section>
 }
 
-function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, loading }) {
+// A gym professor's students come from the gym (api/gyms/trainers-bridge.js): no codes, no requests.
+function MemberList({ list, overview, reload, selected, setSelected, openMember, currentId, loading, pro }) {
   const openSheet = useUI(s => s.openSheet)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('attention')
@@ -121,10 +123,12 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
   const mixed = new Set((list?.members || []).map(m => m.gym?.id || '')).size > 1
   return <div className="tr-list">
     <div className="hdr">
-      <div><h1>{t('Trainer')}</h1><div className="sub">{n ? t('{0} people trust you with their training', n) : t('Nobody connected yet')}</div></div>
+      {pro
+        ? <div><h1>Alunos</h1><div className="sub">{n ? `${n} ${n === 1 ? 'aluno' : 'alunos'} da academia` : 'Nenhum aluno ainda'}</div></div>
+        : <div><h1>{t('Trainer')}</h1><div className="sub">{n ? t('{0} people trust you with their training', n) : t('Nobody connected yet')}</div></div>}
       <div className="hdr-actions">
         {n > 0 && <Button size="sm" variant="plain" onClick={selecting ? stop : () => setSelecting(true)}>{selecting ? t('Done') : t('Select')}</Button>}
-        <button className="iconbtn" onClick={invite} aria-label={t('Connect a member')}><Icon name="qr" /></button>
+        {!pro && <button className="iconbtn" onClick={invite} aria-label={t('Connect a member')}><Icon name="qr" /></button>}
       </div>
     </div>
     <Requests overview={overview} reload={reload} />
@@ -140,7 +144,8 @@ function MemberList({ list, overview, reload, selected, setSelected, openMember,
       </div>
     </>}
     {loading && !list && <p className="muted small tr-pad">{t('Loading…')}</p>}
-    {list && !n && <div className="tr-hello">
+    {list && !n && pro && <p className="tr-empty">Os alunos aparecem aqui depois de fazer o primeiro acesso no app da academia.</p>}
+    {list && !n && !pro && <div className="tr-hello">
       <Icon name="qr" />
       <p>{t('Make a code, they scan it, they choose what you see. That is the whole handshake.')}</p>
       <Button variant="primary" onClick={invite}>{t('Connect a member')}</Button>
@@ -217,7 +222,7 @@ function GymView({ gymId, openMember }) {
 // The exercises a member did lately, newest first: the quick picks when logging a workout for them.
 const recentIds = d => [...new Set((d.workouts?.list || []).flatMap(w => w.entries.map(e => String(e.id))))]
 
-function Detail({ id, entry, onBack, reloadList }) {
+function Detail({ id, entry, onBack, reloadList, pro }) {
   const toast = useUI(s => s.toast)
   const openSheet = useUI(s => s.openSheet)
   const nav = useNavigate()
@@ -253,7 +258,7 @@ function Detail({ id, entry, onBack, reloadList }) {
     onLog={writable('workouts') && mine ? () => openSheet(close => <WorkoutAddSheet member={member} recent={recentIds(d)} customEx={d.customEx} unit={d.unit} level={levels.workouts} close={close} done={load} />) : null}
     onMeasure={writable('measurements') && mine ? () => openSheet(close => <MeasureSheet member={member} level={levels.measurements} close={close} done={load} />) : null}
     onRemoveRoutine={writable('plans') && mine ? removeRoutine : null}
-    onDisconnect={mine ? disconnect : null} />
+    onDisconnect={mine && !pro ? disconnect : null} />
 }
 
 export default function TrainerPage() {
@@ -265,6 +270,7 @@ export default function TrainerPage() {
 
 function Dashboard({ config }) {
   const roles = trainerRoles(config)
+  const pro = professorMode(config)
   const toast = useUI(s => s.toast)
   const nav = useNavigate()
   const loc = useLocation()
@@ -298,13 +304,13 @@ function Dashboard({ config }) {
   const switcher = switchOpts > 1 && <Segmented className="tr-switch" value={view} onChange={v => nav(v === 'mine' ? '/trainer' : `/trainer?gym=${v}`, { replace: true })}
     options={[...(roles.trainer ? [{ value: 'mine', label: t('My members') }] : []), ...gyms.map(g => ({ value: g.id, label: g.name }))]} />
   const left = view === 'mine'
-    ? <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} loading={loading} />
+    ? <MemberList list={list} overview={overview} reload={load} selected={selected} setSelected={setSelected} openMember={open} currentId={id} loading={loading} pro={pro} />
     : <GymView gymId={view} openMember={open} />
-  if (id && !wide) return <div className="tr-dash"><Detail id={id} onBack={back} reloadList={load} /></div>
+  if (id && !wide) return <div className="tr-dash"><Detail id={id} onBack={back} reloadList={load} pro={pro} /></div>
   return <div className={'tr-dash' + (wide ? ' wide' : '')}>
     <div className="tr-col-l">{switcher}{left}</div>
     {wide && <div className="tr-col-r">
-      {id ? <Detail id={id} reloadList={load} /> : <div className="tr-placeholder"><Icon name="personCircle" /><p>{t('Pick someone on the left. You see what they chose to share, and nothing else.')}</p></div>}
+      {id ? <Detail id={id} reloadList={load} pro={pro} /> : <div className="tr-placeholder"><Icon name="personCircle" /><p>{t('Pick someone on the left. You see what they chose to share, and nothing else.')}</p></div>}
     </div>}
   </div>
 }

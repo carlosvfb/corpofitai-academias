@@ -2,12 +2,27 @@
  * O app da academia manda o endereço dela (`gym`) no cadastro; a conta só é criada se o e-mail
  * for de um aluno não cancelado dessa academia, e se a academia não estiver pausada. */
 
-/** Se este e-mail (já normalizado) pode criar conta pelo app desta academia. */
+/** Se este e-mail (já normalizado) pode criar conta pelo app desta academia: um aluno não cancelado,
+ *  ou alguém que a academia chamou para a equipe e ainda não tinha conta (gym.staffInvites). */
 export function gymSignupAllowed(db, gymSlug, email, normalizeEmail) {
   if (!email) return false;
   const gym = (db?.gyms || []).find(g => g.slug === gymSlug);
   if (!gym || gym.status === 'paused') return false;
+  if ((gym.staffInvites || []).some(i => normalizeEmail(i.email || '') === email)) return true;
   return (db.gymStudents?.[gym.id] || []).some(s => s.status !== 'CANCELLED' && normalizeEmail(s.email || '') === email);
+}
+
+/** As academias com os convites de equipe deste e-mail virados em funções da conta nova. */
+export function claimStaffInvites(gyms, user, normalizeEmail) {
+  const email = normalizeEmail(user?.email || '');
+  if (!email) return gyms;
+  return (gyms || []).map(g => {
+    const mine = (g.staffInvites || []).filter(i => normalizeEmail(i.email || '') === email);
+    if (!mine.length) return g;
+    const role = mine[mine.length - 1].role;
+    const staff = [...(g.staff || []).filter(s => s.userId !== user.id), { userId: user.id, role }];
+    return { ...g, staff, staffInvites: (g.staffInvites || []).filter(i => normalizeEmail(i.email || '') !== email) };
+  });
 }
 
 /**

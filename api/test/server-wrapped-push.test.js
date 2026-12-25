@@ -46,7 +46,7 @@ function seed() {
 async function start(t, dataDir) {
   const child = spawn(process.execPath, ['--import', './test/fake-clock.mjs', 'server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100' },
+    env: { ...process.env, TZ: 'UTC', PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '100', TRAINERS: 'off' },
   });
   const h = { child, log: '' };
   child.stdout.on('data', d => h.log += d);

@@ -375,6 +375,46 @@ export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) 
       });
     },
 
+    /** The gyms of the CorpoFit panel (api/gyms/trainers-bridge.js): brings studios, trainer roles,
+     *  memberships and grants in line with `want` ({ gyms, staff, members }), touching only rows this
+     *  sync made (`source`). Every member of a gym is granted to every trainer of it at `scopes`, active
+     *  at once: the gym's students are the gym's, and the student sees the grant in their sharing screen.
+     *  Writes only when something changed; returns whether it did. */
+    syncManaged(want, scopes, source = 'corpofit') {
+      const key = (...a) => a.join('|');
+      const wantGyms = new Map(want.gyms.map(g => [g.id, g]));
+      const wantStaff = new Set(want.staff.map(x => key(x.gymId, x.userId)));
+      const wantMembers = new Set(want.members.map(x => key(x.gymId, x.userId)));
+      const wantGrants = new Set();
+      for (const m of want.members) for (const t of want.staff) if (t.gymId === m.gymId) wantGrants.add(key(m.gymId, m.userId, t.userId));
+      const clean = cleanScopes(scopes);
+      const before = JSON.stringify(org);
+      const o = org;
+      for (const g of want.gyms) {
+        const cur = gym(g.id);
+        if (!cur) o.gyms.push({ id: g.id, name: g.name, contact: '', created: now(), disabled: !!g.disabled, source });
+        else if (cur.source === source) { cur.name = g.name; cur.disabled = !!g.disabled; }
+      }
+      for (const g of o.gyms) if (g.source === source && !wantGyms.has(g.id) && !g.disabled) g.disabled = true;
+      for (const x of o.staff) if (x.source === source && live(x) && !wantStaff.has(key(x.gymId, x.userId))) x.until = now();
+      for (const x of want.staff) if (!staffOf(x.gymId, x.userId, 'trainer')) o.staff.push({ gymId: x.gymId, userId: x.userId, role: 'trainer', since: now(), until: null, source });
+      for (const m of o.memberships) if (m.source === source && live(m) && !wantMembers.has(key(m.gymId, m.userId))) m.until = now();
+      for (const m of want.members) if (!membership(m.gymId, m.userId)) o.memberships.push({ gymId: m.gymId, userId: m.userId, since: now(), until: null, source });
+      for (const g of o.grants) {
+        if (g.source !== source || g.status === 'ended') continue;
+        if (!wantGrants.has(key(g.gymId, g.memberId, g.granteeId))) endGrant(o, g, 'gym');
+        else if (JSON.stringify(g.scopes) !== JSON.stringify(clean)) { g.scopes = { ...clean }; g.updated = now(); }
+      }
+      for (const k of wantGrants) {
+        const [gymId, memberId, granteeId] = k.split('|');
+        const has = o.grants.some(g => g.kind === 'trainer' && g.gymId === gymId && g.memberId === memberId && g.granteeId === granteeId && g.status !== 'ended');
+        if (!has) o.grants.push({ id: id('gr_'), memberId, kind: 'trainer', granteeId, gymId, scopes: { ...clean }, status: 'active', consentId: null, created: now(), updated: now(), source });
+      }
+      if (JSON.stringify(org) === before) return false;
+      save();
+      return true;
+    },
+
     /** OIDC (api/oidc/routes.js applyRoles): bring the roles a sign-in's group claims grant in line, touching only rows
      *  that came from claims before (`source: 'oidc'`), so roles an admin gave by hand stay. */
     syncClaimRoles(uid, roles, source = 'oidc') {

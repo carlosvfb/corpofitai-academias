@@ -53,13 +53,13 @@ test('a manager adds a reception member by e-mail', async () => {
   assert.equal(h.state.saves, 1);
 });
 
-test('adding someone without an account says so, and writes nothing', async () => {
+test('adding someone without an account leaves an invite for their first access', async () => {
   const h = harness({ sessionUser: { id: 'gerente' }, users: [] });
   const res = {};
-  await h.routes['POST /api/academia/equipe']({ url: '/api/academia/equipe?gym=alfa', body: { email: 'ninguem@x.co', role: 'reception' } }, res);
-  assert.equal(res.code, 404);
-  assert.equal(res.body.code, 'no-account');
-  assert.equal(h.state.saves, 0);
+  await h.routes['POST /api/academia/equipe']({ url: '/api/academia/equipe?gym=alfa', body: { email: 'Ninguem@x.co', role: 'professor' } }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.body.invite, { email: 'ninguem@x.co', role: 'professor' });
+  assert.equal(h.state.saves, 1);
 });
 
 test('reception cannot add anyone', async () => {

@@ -9,6 +9,7 @@ import Icon from './Icon.jsx'
 import Elapsed from './Elapsed.jsx'
 import { useConnectionTrouble } from './SyncBanner.jsx'
 import { retapTab } from '../lib/scroll-top.js'
+import { PROFESSOR_TABS, professorMode } from '../lib/professor-mode.js'
 
 // Module scope, not TabBar's render body. Declared inside it, `Tab` was a new function on every
 // render, so React saw a different component type each time and threw the button away and built a
@@ -32,11 +33,19 @@ export default function TabBar({ onStart, onPick }) {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const isGuest = useStore(s => s.isGuest())
+  const config = useStore(s => s.config)
   // With the connection banner switched off, a sync problem shows as a dot on Home, the tab
   // Settings lives under (#369, #330).
   const trouble = useConnectionTrouble()
   if (!user && !isGuest) return null
   const cur = loc.pathname.split('/')[1] || 'home'
+  // A gym's professor: their students, routines, exercises and Settings, no workout of their own.
+  if (professorMode(config)) return (
+    <nav id="tabbar" className="tabbar-pro">
+      {PROFESSOR_TABS.map(tab => <Tab key={tab.key} active={cur === tab.key} icon={tab.icon} label={tab.label}
+        onClick={() => { if (loc.pathname !== tab.path || loc.search) nav(tab.path, { replace: true }); else retapTab(tab.path) }} />)}
+    </nav>
+  )
   // A screen without a tab of its own lights the tab it is opened from (Muscles from both).
   const PARENT = { history: 'stats', 'structural-balance': 'stats', tools: 'stats', 'progress-photos': 'stats', measurements: 'stats', settings: 'home', checkin: 'home', muscles: 'library', trainer: 'home' }
   const parent = cur === 'muscles' && loc.state?.from === '/stats' ? 'stats' : PARENT[cur]

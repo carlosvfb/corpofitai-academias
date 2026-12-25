@@ -7,3 +7,4 @@ export type Plan = { id: string; name: string; priceCents: number; active: boole
 export type Equipment = { id: string; name: string; status: string }
 export type Entry = { id: string; studentId: string; name: string; at: number; allowed: boolean; reason: string; via?: 'qr' }
 export type StaffRow = { userId: string; role: string; name: string }
+export type StaffInvite = { email: string; role: string; at?: string }

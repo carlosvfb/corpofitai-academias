@@ -1,7 +1,10 @@
 /* Quem pode mexer na área de uma academia. Admins do servidor podem tudo; a equipe da academia
- * (gerente e recepção) só mexe na própria academia. Função pura, sem I/O. */
+ * (gerente e recepção) só mexe na própria academia. O professor não entra no painel: ele monta os
+ * treinos dos alunos pelo app (gyms/trainers-bridge.js). Função pura, sem I/O. */
 
-export const ROLES = ['manager', 'reception'];
+export const ROLES = ['manager', 'reception', 'professor'];
+/** As funções que abrem o painel da academia. */
+export const PANEL_ROLES = ['manager', 'reception'];
 const WRITE = new Set(['manager', 'reception']);
 
 export function staffRole(gym, userId) {

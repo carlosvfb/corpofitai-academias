@@ -57,7 +57,8 @@ import { staffRoutes } from './gyms/staff-routes.js';
 import { planRoutes } from './gyms/plan-routes.js';
 import { equipmentRoutes } from './gyms/equipment-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
-import { gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
+import { claimStaffInvites, gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
+import { PROFESSOR_SCOPES, SOURCE as GYM_TRAINER_SOURCE, gymTrainerSnapshot } from './gyms/trainers-bridge.js';
 import { staffRole } from './gyms/access.js';
 import { myGymsRoutes } from './gyms/my-gyms.js';
 import { brandRoutes } from './gyms/brand.js';
@@ -130,7 +131,9 @@ const background = p => { const c = context(); if (c) c.pending.push(p); return 
 const GLOBAL_SCOPE = { exact: ['db.json', 'coach.json', 'vapid.json', 'ephemeral.json', 'org.json', 'org.json.bak'], like: [] };
 // Trainers, gym leads and studios (docs/TRAINERS.md). Off by default: with it off every
 // /api/sharing, /api/trainer and /api/admin/gyms route answers 404 and the app shows nothing.
-const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || '');
+// On by default in CorpoFit: the gyms' professors work through the trainer screens
+// (gyms/trainers-bridge.js). TRAINERS=off turns it off.
+const TRAINERS = /^(1|true|yes|on)$/i.test(process.env.TRAINERS || 'on');
 // How a gym lead gets to see a member: 'row' (own consent row, default), 'mirror' or 'none'
 // (api/trainers/scopes.js LEAD_MODES).
 const TRAINERS_LEAD_ACCESS = process.env.TRAINERS_LEAD_ACCESS || 'row';
@@ -1869,6 +1872,8 @@ const passwordRoutes = {
     if (inv) { user.invitedBy = inv.code; inv.usedBy = user.id; inv.usedAt = created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
+    // Someone a gym called to its staff before they had an account gets that role now.
+    if (email) db.gyms = claimStaffInvites(db.gyms, user, normalizeEmail);
     saveDb();
     audit(req, 'auth.register.ok', { user, msg: inv ? inv.code + ' · password' : 'password' });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
@@ -2540,6 +2545,17 @@ const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
   return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
 };
+// The panel's professors and students, mirrored into org.json before anything trainer-side reads it
+// (gyms/trainers-bridge.js). Cheap when nothing changed: it compares in memory and writes only a change.
+function syncGymTrainers() {
+  if (!TRAINERS) return;
+  try { org.syncManaged(gymTrainerSnapshot(db, normalizeEmail), PROFESSOR_SCOPES, GYM_TRAINER_SOURCE); }
+  catch (e) { console.error('gym trainers sync failed', e.message); }
+}
+const isGymProfessor = uid => (db.gyms || []).some(g => g.status !== 'paused' && (g.staff || []).some(s => s.userId === uid && s.role === 'professor'));
+// Every trainer, sharing and gym route sees the gyms' professors and students as they are now.
+const withGymTrainerSync = routes => Object.fromEntries(Object.entries(routes).map(([k, fn]) =>
+  [k, /^[A-Z]+ \/api\/(trainer|sharing|gym)(\/|$)/.test(k) ? (req, res, ...rest) => { syncGymTrainers(); return fn(req, res, ...rest); } : fn]));
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
@@ -2773,7 +2789,7 @@ const routes = {
       // Trainers and studios (docs/TRAINERS.md): only to a session and only when on, so the app
       // shows no trace of the feature anywhere else.
       // `roles` decides whether the app shows the trainer dashboard; every route checks again anyway.
-      ...(TRAINERS && readSession(req) ? { trainers: { on: true, leadAccess: org.leadMode, roles: trainerRolesOf(readSession(req).id) } } : {})
+      ...(TRAINERS && readSession(req) ? (syncGymTrainers(), { trainers: { on: true, leadAccess: org.leadMode, roles: trainerRolesOf(readSession(req).id), gymProfessor: isGymProfessor(readSession(req).id) } }) : {})
     });
   },
 
@@ -3815,7 +3831,7 @@ const routes = {
   /* ---------- trainers, gym leads, studios ---------- */
   // trainers/routes.js. Every decision about another profile is permissions.js; with TRAINERS
   // off the routes answer 404 'trainers-off'.
-  ...trainerApi.routes,
+  ...withGymTrainerSync(trainerApi.routes),
   ...gymRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...academyRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...paymentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
@@ -3827,12 +3843,12 @@ const routes = {
   ...brandRoutes({ json, db: () => db, panelUrl: () => process.env.PANEL_URL || '' }),
   // The super-admin's "Gerar APK" (GitHub Actions); GYM_BUILD_TOKEN opens only the build's own routes.
   ...apkBuildRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now, token: () => process.env.GYM_BUILD_TOKEN || '' }),
-  ...dashboardRoutes({
+  ...withGymTrainerSync(dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
     org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null
-  }),
+  })),
 
   /* ---------- the community library ---------- */
   // library/routes.js and library/moderation.js; with LIBRARY off they answer 404 'sharing-off'.

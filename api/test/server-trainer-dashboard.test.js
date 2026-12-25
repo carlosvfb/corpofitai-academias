@@ -280,7 +280,7 @@ test('gym join code, and a trainer leaving: stay connected privately', async t =
 });
 
 test('nothing of it with TRAINERS off', async t => {
-  const h = await start(t, { TRAINERS: '' });
+  const h = await start(t, { TRAINERS: 'off' });
   for (const [m, p] of [['GET', '/api/trainer/members'], ['GET', '/api/trainer/member?id=u_lea'], ['POST', '/api/trainer/ops'], ['GET', '/api/sharing/inbox'], ['GET', '/api/gym?id=x']]) {
     const r = await h.call('u_marco', m, p, m === 'POST' ? {} : undefined);
     assert.equal(r.status, 404, p);
