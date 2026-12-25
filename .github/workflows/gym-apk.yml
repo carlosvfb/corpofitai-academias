@@ -82,6 +82,7 @@ jobs:
           GYM_KEYSTORE_B64: ${{ secrets.GYM_KEYSTORE_B64 }}
         run: |
           [ -n "$GYM_KEYSTORE_B64" ] || { echo "falta o segredo GYM_KEYSTORE_B64"; exit 1; }
+          chmod +x frontend/android/gradlew
           printf '%s' "$GYM_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gym.jks"
           echo "sdk.dir=$ANDROID_HOME" > frontend/android/local.properties
       - name: Build the APK
