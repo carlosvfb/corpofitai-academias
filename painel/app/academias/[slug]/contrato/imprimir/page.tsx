@@ -3,10 +3,9 @@
 // da versão em vigor com as cláusulas em destaque, e os campos de assinatura. Escolhendo um aluno,
 // o nome e o e-mail dele já saem preenchidos.
 import { useState } from 'react'
-import { formatCpf } from '@/lib/cpf.ts'
 import { useGym, useGymData } from '@/components/GymContext.tsx'
 import { Notices } from '@/components/PageHead.tsx'
-import { contractParagraphs } from '@/lib/contract-text.ts'
+import { contractParagraphs, renderContract } from '@/lib/contract-text.ts'
 import type { GymContract, ContractRow } from '@/lib/types.ts'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'America/Sao_Paulo' })
@@ -32,9 +31,6 @@ const PRINT_CSS = `
 .contract-title { text-align: center; font-size: 17px; letter-spacing: .12em; text-transform: uppercase; margin: 30px 0 22px }
 .contract-body p { text-align: justify; line-height: 1.65; font-size: 14px; margin: 0 0 12px; white-space: pre-line }
 .contract-body strong { font-weight: 800; text-decoration: underline }
-.contract-party { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; margin: 26px 0 8px; font-size: 14px }
-.contract-party span { display: block; border-bottom: 1px solid #999; min-height: 22px; padding: 2px 0 }
-.contract-party label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #666 !important }
 .contract-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-top: 60px; text-align: center; font-size: 13px }
 .contract-sign div { border-top: 1px solid #111; padding-top: 8px }
 .contract-foot { margin-top: 36px; font-size: 11px; color: #777 !important; text-align: center }
@@ -74,14 +70,8 @@ export default function ImprimirContrato() {
             </div>
           </header>
           <h2 className="contract-title">Contrato de prestação de serviços</h2>
-          <div className="contract-party">
-            <div><label>Aluno</label><span>{student?.name || ''}</span></div>
-            <div><label>CPF</label><span>{student?.cpf ? formatCpf(student.cpf) : ''}</span></div>
-            <div><label>E-mail</label><span>{student?.email || ''}</span></div>
-            <div><label>Telefone</label><span>{student?.phone || ''}</span></div>
-          </div>
           <div className="contract-body" style={{ marginTop: 22 }}>
-            {contractParagraphs(contract.text).map((p, i) => (
+            {contractParagraphs(renderContract(contract.text, student || null)).map((p, i) => (
               <p key={i}>{p.map((x, j) => (x.strong ? <strong key={j}>{x.text}</strong> : <span key={j}>{x.text}</span>))}</p>
             ))}
           </div>

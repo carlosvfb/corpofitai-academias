@@ -10,8 +10,23 @@
  *   signed-upload a equipe enviou o contrato assinado em papel
  *   student-data  a equipe cadastrou ou mudou nome, e-mail, CPF, telefone ou nascimento do aluno
  *   proof-viewed  alguém da equipe abriu o comprovante
+ *
+ * Corrente de hashes: cada evento guarda o hash do anterior (prev) e o próprio (hash = SHA-256 de prev
+ * + o evento). Mudar, tirar ou trocar a ordem de qualquer evento quebra a corrente dali para frente,
+ * e verifyChain mostra onde. Eventos gravados antes da corrente existir ficam contados à parte.
  * Funções puras. */
+import crypto from 'node:crypto';
 import { cleanOrigin } from './contract.js';
+
+export const GENESIS = '0'.repeat(64);
+// JSON com as chaves em ordem: o mesmo evento dá sempre o mesmo texto, e o mesmo hash.
+const canonical = v => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
+  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
+  : JSON.stringify(v));
+export function eventHash(row) {
+  const { hash: _h, ...rest } = row;
+  return crypto.createHash('sha256').update(canonical(rest), 'utf8').digest('hex');
+}
 
 export const EVENT_TYPES = ['published', 'shown', 'accepted', 'health', 'signed-upload', 'student-data', 'proof-viewed'];
 export const EVENTS_MAX = 50000;
@@ -29,7 +44,31 @@ export function recordEvent(list, event) {
     ...(origin ? Object.fromEntries(Object.entries(origin).filter(([, v]) => v)) : {}),
     ...(event.detail ? { detail: short(event.detail, 300) } : {})
   };
-  return [...current, row].slice(-EVENTS_MAX);
+  const last = current[current.length - 1];
+  const chained = { ...row, prev: last?.hash || GENESIS };
+  return [...current, { ...chained, hash: eventHash(chained) }].slice(-EVENTS_MAX);
+}
+
+/** Confere a corrente: { ok, checked, legacy, head } ou, se quebrou, { ok: false, brokenAt } (o índice
+ * do primeiro evento que não bate). O primeiro evento com hash é a âncora (o que veio antes dele pode
+ * ter saído pelo limite do histórico, ou ser de antes da corrente). */
+export function verifyChain(list) {
+  const rows = Array.isArray(list) ? list : [];
+  let legacy = 0;
+  let checked = 0;
+  let prev = null;
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i];
+    if (!e.hash) {
+      if (prev !== null) return { ok: false, brokenAt: i, checked, legacy };
+      legacy++;
+      continue;
+    }
+    if (eventHash(e) !== e.hash || (prev !== null && e.prev !== prev)) return { ok: false, brokenAt: i, checked, legacy };
+    prev = e.hash;
+    checked++;
+  }
+  return { ok: true, checked, legacy, head: prev || '' };
 }
 
 /** Se já existe um evento desse tipo para o aluno nessa versão. */

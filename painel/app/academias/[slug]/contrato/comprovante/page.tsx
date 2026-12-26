@@ -56,12 +56,16 @@ export default function Comprovante() {
       <section style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 16 }}>
         <h2 className="display" style={{ fontSize: 18 }}>Histórico do contrato (auditoria)</h2>
         <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Tudo o que aconteceu com o contrato deste aluno, em ordem, com data e hora de Brasília. Nada deste registro pode ser apagado pela equipe.</p>
+        {data.chain && (data.chain.ok
+          ? <p className="notice notice-ok" style={{ fontSize: 13 }}>Registro íntegro: os {data.chain.checked} eventos da academia estão encadeados por hash (SHA-256) e nenhum foi alterado, removido ou trocado de ordem.{data.chain.legacy ? ` ${data.chain.legacy} evento(s) de antes do encadeamento ficam fora da conferência.` : ''}{data.chain.head ? <span style={{ display: 'block', wordBreak: 'break-all', marginTop: 4 }}>Hash mais recente: {data.chain.head}</span> : null}</p>
+          : <p className="notice notice-error" style={{ fontSize: 13 }}>Atenção: a corrente de hashes não confere a partir do evento {(data.chain.brokenAt ?? 0) + 1} da academia. Algum registro foi alterado fora do sistema.</p>)}
         {(data.events || []).length === 0 && <p className="empty">Sem eventos registrados (os registros começaram nesta versão do sistema).</p>}
         <ol style={{ lineHeight: 1.6, paddingLeft: 20 }}>
           {(data.events || []).map((e, i) => (
             <li key={i} style={{ marginBottom: 6 }}>
               <strong>{when(e.at)}</strong>: {describeEvent(e)}
               {originOf(e) && <div className="muted" style={{ fontSize: 12, wordBreak: 'break-all' }}>{originOf(e)}</div>}
+              {e.hash && <div className="muted" style={{ fontSize: 11, wordBreak: 'break-all', fontFamily: 'monospace' }}>hash {e.hash}</div>}
             </li>
           ))}
         </ol>

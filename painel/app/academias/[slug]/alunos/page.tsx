@@ -2,6 +2,7 @@
 // Alunos da academia: matrícula e mudança de situação. O aluno usa o app com o mesmo e-mail.
 import { useState, type FormEvent } from 'react'
 import CpfField from '@/components/CpfField.tsx'
+import AddressFields, { EMPTY_ADDRESS } from '@/components/AddressFields.tsx'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
@@ -10,7 +11,7 @@ import { isMinorBirth } from '@/lib/minor.ts'
 import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
 import StudentEditor from '@/components/StudentEditor.tsx'
 
-const EMPTY = { name: '', email: '', cpf: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
+const EMPTY = { ...EMPTY_ADDRESS, name: '', email: '', cpf: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
 const BADGE: Record<string, string> = { ACTIVE: 'badge-ok', ENROLLED: 'badge-brand', SUSPENDED: 'badge-warn', CANCELLED: 'badge-bad' }
 
 export default function Alunos() {
@@ -109,6 +110,7 @@ export default function Alunos() {
             <CpfField id="a-cpf" value={form.cpf} onChange={v => setForm(f => ({ ...f, cpf: v }))} />
             <div className="field"><label htmlFor="a-email">E-mail (o mesmo do app)</label><input id="a-email" className="input" type="email" required maxLength={120} value={form.email} onChange={set('email')} /></div>
             <div className="field"><label htmlFor="a-phone">Telefone</label><input id="a-phone" className="input" maxLength={30} value={form.phone} onChange={set('phone')} /></div>
+            <AddressFields prefix="a" value={form} onChange={v => setForm(f => ({ ...f, ...v }))} />
             <div className="field">
               <label htmlFor="a-birth">Data de nascimento (opcional)</label>
               <input id="a-birth" className="input" type="date" value={form.birthDate} onChange={set('birthDate')} />

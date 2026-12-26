@@ -4,10 +4,10 @@
  * Regras em gyms/contract.js. Professores e equipe não aceitam: o contrato é do aluno. */
 import { canManageGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
-import { parseContractText, nextContract, withHistory, contractOf, hasAccepted, lastAccept, recordAccept, proofFor, parseGuardian, lastConsent, recordConsent } from './contract.js';
+import { renderContract, parseContractText, nextContract, withHistory, contractOf, hasAccepted, lastAccept, recordAccept, proofFor, parseGuardian, lastConsent, recordConsent } from './contract.js';
 import { isMinor } from './students.js';
 import { parseSignedUpload, signedOf } from './signed-contracts.js';
-import { appendEvent, eventsFor, hasEvent } from './contract-events.js';
+import { appendEvent, eventsFor, hasEvent, verifyChain } from './contract-events.js';
 
 const lower = v => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 // O IP de quem aceitou: o que o proxy da frente (Vercel, nginx) escreve, senão o socket.
@@ -53,7 +53,7 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
         const last = lastAccept(list, s.id);
         const health = lastConsent(consents(ctx.gym.id), s.id);
         const files = signedOf(signed(ctx.gym.id), s.id);
-        return { id: s.id, name: s.name || '', email: s.email || '', cpf: s.cpf || '', phone: s.phone || '', version: last?.version || 0, at: last?.at || 0, by: last?.by || '', minor: isMinor(s, now()), guardianName: s.guardian?.name || '', health: health ? (health.granted ? 'granted' : 'denied') : 'none', signed: files.length ? { count: files.length, at: files[0].at, pathname: files[0].pathname, fileName: files[0].fileName } : null };
+        return { id: s.id, name: s.name || '', email: s.email || '', cpf: s.cpf || '', phone: s.phone || '', cep: s.cep || '', street: s.street || '', number: s.number || '', complement: s.complement || '', city: s.city || '', state: s.state || '', version: last?.version || 0, at: last?.at || 0, by: last?.by || '', minor: isMinor(s, now()), guardianName: s.guardian?.name || '', health: health ? (health.granted ? 'granted' : 'denied') : 'none', signed: files.length ? { count: files.length, at: files[0].at, pathname: files[0].pathname, fileName: files[0].fileName } : null };
       });
       json(res, 200, { contract, students: rows });
     },
@@ -108,6 +108,8 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       json(res, 200, {
         gym: { name: ctx.gym.name || '', slug: ctx.gym.slug },
         events: eventsFor(db().gymContractEvents?.[ctx.gym.id], student.id),
+        // A corrente inteira da academia (todos os alunos): íntegra ou onde quebrou.
+        chain: verifyChain(db().gymContractEvents?.[ctx.gym.id]),
         student: { id: student.id, name: student.name || '', email: student.email || '', cpf: student.cpf || '', phone: student.phone || '', birthDate: student.birthDate || '', minor: isMinor(student, now()), guardian: student.guardian || null },
         accepts: proofFor({ gym: ctx.gym, accepts: accepts(ctx.gym.id), studentId }),
         consents: consents(ctx.gym.id).filter(c => c.studentId === studentId).sort((a, b) => a.at - b.at)
@@ -134,7 +136,22 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       }
       json(res, 200, {
         pending: true, ...base, needsContract, needsHealth,
-        ...(needsContract ? { version: contract.version, text: contract.text, updatedAt: contract.updatedAt } : {})
+        ...(needsContract ? { version: contract.version, text: renderContract(contract.text, ctx.student), updatedAt: contract.updatedAt } : {})
+      });
+    },
+
+    // O aluno abre o contrato quando quiser (Configurações → Ver contrato): o texto em vigor com os
+    // dados dele, e a versão que ele aceitou e quando.
+    'GET /api/academia/meu-contrato/ver': async (req, res) => {
+      const ctx = studentGuard(req, res);
+      if (!ctx) return;
+      if (!ctx.student) return json(res, 403, { error: 'Esta conta não é de um aluno desta academia.', code: 'not-student' });
+      const contract = contractOf(ctx.gym);
+      const last = lastAccept(accepts(ctx.gym.id), ctx.student.id);
+      json(res, 200, {
+        gymName: ctx.gym.name || '',
+        ...(contract ? { version: contract.version, updatedAt: contract.updatedAt, text: renderContract(contract.text, ctx.student) } : { version: 0, text: '' }),
+        acceptedVersion: last?.version || 0, acceptedAt: last?.at || 0
       });
     },
 

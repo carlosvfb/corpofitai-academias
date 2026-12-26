@@ -13,6 +13,7 @@
  * O IP, o aparelho (user agent) e a versão do app ficam só para provar de onde veio o aceite
  * (LGPD: exercício regular de direitos). Nunca saem para o app, só para o comprovante do painel. */
 import crypto from 'node:crypto';
+import { formatCpf, ADDRESS_KEYS } from './students.js';
 
 export const sha256 = text => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 export const HISTORY_MAX = 100;
@@ -21,9 +22,33 @@ export const CONTRACT_MIN = 50;
 export const CONTRACT_MAX = 40000;
 export const ACCEPTS_MAX = 20000;
 
+/* A qualificação do CONTRATANTE: um bloco fixo que o contrato sempre tem. A academia escreve em
+ * volta dele, mas não o tira; o texto guarda a marca e cada aluno vê os próprios dados no lugar. */
+export const PARTY_MARK = '{{CONTRATANTE}}';
+const count = (text, mark) => text.split(mark).length - 1;
+
+const blank = n => '_'.repeat(n);
+const fmtCep = v => (/^\d{8}$/.test(v || '') ? `${v.slice(0, 5)}-${v.slice(5)}` : '');
+/** "CONTRATANTE: João, CPF 000.000.000-00, residente na Rua X, nº 1, Cidade/UF, CEP …, telefone …, e-mail …." */
+export function partyLine(s) {
+  const street = s?.street ? `${s.street}, nº ${s.number || blank(5)}${s.complement ? `, ${s.complement}` : ''}` : `${blank(22)}, nº ${s?.number || blank(5)}`;
+  const place = s?.city || s?.state ? `${s.city || blank(12)}/${s.state || blank(2)}` : `${blank(12)}/${blank(2)}`;
+  const guardian = s?.guardian?.name ? `, neste ato representado(a) por seu responsável legal ${s.guardian.name}` : '';
+  return `CONTRATANTE: ${s?.name || blank(30)}, CPF ${s?.cpf ? formatCpf(s.cpf) : '___.___.___-__'}, residente na ${street}, ${place}, CEP ${fmtCep(s?.cep) || '_____-___'}, telefone ${s?.phone || blank(14)}, e-mail ${s?.email || blank(20)}${guardian}.`;
+}
+
+/** O contrato como o aluno vê: a marca trocada pelos dados dele (sem marca, o bloco vai no topo). */
+export function renderContract(text, student) {
+  const t = typeof text === 'string' ? text : '';
+  return t.includes(PARTY_MARK) ? t.replace(PARTY_MARK, partyLine(student)) : `${partyLine(student)}\n\n${t}`;
+}
+
 export function parseContractText(input) {
-  const text = typeof input?.text === 'string' ? input.text.replace(/\r\n/g, '\n').trim() : '';
+  let text = typeof input?.text === 'string' ? input.text.replace(/\r\n/g, '\n').trim() : '';
   if (!text) return { ok: true, value: '' };
+  const marks = count(text, PARTY_MARK);
+  if (marks > 1) return { ok: false, code: 'party-twice', error: 'o bloco do CONTRATANTE só pode aparecer uma vez' };
+  if (marks === 0) text = `${PARTY_MARK}\n\n${text}`;
   if (text.length < CONTRACT_MIN) return { ok: false, code: 'short', error: `o contrato precisa ter pelo menos ${CONTRACT_MIN} letras` };
   if (text.length > CONTRACT_MAX) return { ok: false, code: 'long', error: `o contrato pode ter no máximo ${CONTRACT_MAX} letras` };
   return { ok: true, value: text };
@@ -75,7 +100,9 @@ export function cleanOrigin({ ip, userAgent, app } = {}) {
 export function recordAccept(accepts, { contract, student, at, origin, guardian }) {
   const list = Array.isArray(accepts) ? accepts : [];
   if (lastAccept(list, student.id)?.version === contract.version) return list;
-  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', ...(student.cpf ? { cpf: student.cpf } : {}), ...(student.phone ? { phone: student.phone } : {}), version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, by: guardian ? 'guardian' : 'student', ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}), ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
+  const snapshot = Object.fromEntries(['cpf', 'phone', ...ADDRESS_KEYS].filter(k => student[k]).map(k => [k, student[k]]));
+  if (student.guardian?.name) snapshot.guardian = { name: student.guardian.name };
+  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', ...snapshot, shownSha256: sha256(renderContract(contract.text, student)), version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, by: guardian ? 'guardian' : 'student', ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}), ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
 }
 
 /** O comprovante de um aluno: cada aceite com o texto exato da versão aceita (do histórico). */
@@ -85,7 +112,8 @@ export function proofFor({ gym, accepts, studentId }) {
   const textOf = version => history.find(h => h.version === version) || (current?.version === version ? current : null);
   return (accepts || []).filter(a => a.studentId === studentId).sort((a, b) => a.at - b.at).map(a => {
     const v = textOf(a.version);
-    return { ...a, text: v?.text || '', textMatches: !!v && (v.sha256 || sha256(v.text)) === a.sha256 };
+    // O texto como o aluno viu: o modelo da versão com os dados que ele tinha na hora do aceite.
+    return { ...a, template: v?.text || '', text: v ? renderContract(v.text, a) : '', textMatches: !!v && (v.sha256 || sha256(v.text)) === a.sha256 };
   });
 }
 

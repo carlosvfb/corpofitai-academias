@@ -74,7 +74,7 @@ test('the student sees the contract, accepts it, and is not asked again', async 
   const h = harness({ id: 'u1', email: 'ANA@x.com' }, gym);
   const first = await h.call('GET /api/academia/meu-contrato', '/x?gym=alfa');
   assert.equal(first.body.pending, true);
-  assert.equal(first.body.text, TEXT);
+  assert.ok(first.body.text.startsWith('CONTRATANTE: Ana,') && first.body.text.endsWith(TEXT));
   assert.equal((await h.call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 7 })).body.code, 'stale');
   const ok = await h.call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 1, health: true });
   assert.equal(ok.code, 200);
@@ -109,7 +109,7 @@ test('the proof shows each acceptance with the exact text of the version accepte
   let acc = recordAccept([], { contract: v1, student, at: 10, origin: { ip: '1.2.3.4' } });
   acc = recordAccept(acc, { contract: v2, student, at: 20 });
   const proof = proofFor({ gym, accepts: acc, studentId: 's1' });
-  assert.deepEqual(proof.map(p => [p.version, p.text, p.textMatches, p.ip]), [[1, TEXT, true, '1.2.3.4'], [2, TEXT + ' Novo.', true, '']]);
+  assert.deepEqual(proof.map(p => [p.version, p.template, p.textMatches, p.ip]), [[1, TEXT, true, '1.2.3.4'], [2, TEXT + ' Novo.', true, '']]);
 });
 
 test('accepting through the app records IP, phone and app version, and staff get the proof', async () => {
@@ -128,7 +128,7 @@ test('accepting through the app records IP, phone and app version, and staff get
   staff.state.db.gymContractAccepts = h.state.db.gymContractAccepts;
   const proof = await staff.call('GET /api/academia/contrato/comprovante', '/x?gym=alfa&aluno=s1');
   assert.equal(proof.code, 200);
-  assert.equal(proof.body.accepts[0].text, TEXT);
+  assert.ok(proof.body.accepts[0].text.startsWith('CONTRATANTE: Ana,') && proof.body.accepts[0].text.endsWith(TEXT));
   assert.equal(proof.body.accepts[0].ip, '200.9.8.7');
   const student = await harness({ id: 'u1', email: 'ana@x.com' }, gym).call('GET /api/academia/contrato/comprovante', '/x?gym=alfa&aluno=s1');
   assert.equal(student.code, 403);

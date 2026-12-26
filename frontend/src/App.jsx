@@ -111,6 +111,7 @@ const Tools = lazyView(() => import('./views/Tools.jsx'))
 const Journal = lazyView(() => import('./views/Journal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 const HealthConsent = lazyView(() => import('./views/HealthConsent.jsx'))
+const MyContract = lazyView(() => import('./views/MyContract.jsx'))
 // The trainer dashboard (docs/TRAINERS.md): only for sessions that train someone or lead a gym.
 const Trainer = lazyView(() => import('./views/Trainer.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
@@ -393,7 +394,9 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps
+  // The contract screen is a gate: no tab bar under it, nothing to open before the student decides.
+  const contractGate = !!user && !!contract && !professorMode(config)
+  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps || contractGate
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -450,6 +453,7 @@ function Shell() {
       <Route path="/settings" element={<SettingsRoute />} />
       <Route path="/settings/:page" element={<SettingsRoute />} />
       {gymBrand?.slug && <Route path="/dados-de-saude" element={<HealthConsent />} />}
+      {gymBrand?.slug && <Route path="/meu-contrato" element={<MyContract />} />}
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}

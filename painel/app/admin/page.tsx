@@ -11,10 +11,12 @@ import ApkCell from '@/components/ApkCell.tsx'
 import BrandCell from '@/components/BrandCell.tsx'
 import AiCell from '@/components/AiCell.tsx'
 import DataCell from '@/components/DataCell.tsx'
+import GymDocsCell from '@/components/GymDocsCell.tsx'
+import type { GymDoc } from '@/lib/gym-docs.ts'
 
 type Gym = {
   id: string; slug: string; name: string; appName?: string; logoUrl?: string; aiEnabled?: boolean; city: string; contact: string; status: string; demo?: boolean
-  brand: { primary: string; accent: string }; apk?: ApkRecord | null; apkBuild?: ApkBuild | null
+  brand: { primary: string; accent: string }; apk?: ApkRecord | null; apkBuild?: ApkBuild | null; documents?: GymDoc[]
 }
 
 const EMPTY = { name: '', appName: '', slug: '', city: '', contact: '', primary: '#d4ff3a', accent: '#3ddc84' }
@@ -102,6 +104,11 @@ export default function AdminAcademias() {
                 />
                 <ApkCell
                   gymId={g.id} gymName={g.name} apk={g.apk} build={g.apkBuild} onRefresh={refresh}
+                  onChange={msg => { setError(''); setNotice(msg); load() }}
+                  onError={msg => { setNotice(''); setError(msg) }}
+                />
+                <GymDocsCell
+                  gym={g}
                   onChange={msg => { setError(''); setNotice(msg); load() }}
                   onError={msg => { setNotice(''); setError(msg) }}
                 />

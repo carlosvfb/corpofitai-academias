@@ -35,6 +35,16 @@ test('the acceptance keeps who the student was at that moment: name, CPF, e-mail
 
 /* ---------- histórico de eventos ---------- */
 
+// A long valid chain without copying the whole list on every step (recordEvent only needs the last event).
+function longChain(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const step = recordEvent(out.length ? [out[out.length - 1]] : [], { type: 'shown', studentId: 's' + i, at: i, version: 1 });
+    out.push(step[step.length - 1]);
+  }
+  return out;
+}
+
 test('events keep their order, the student only sees their own and the gym-wide ones, and the log is bounded', () => {
   let list = recordEvent([], { type: 'published', at: 1, version: 1 });
   list = recordEvent(list, { type: 'shown', studentId: 's1', at: 2, version: 1, ip: '1.2.3.4' });
@@ -43,8 +53,7 @@ test('events keep their order, the student only sees their own and the gym-wide 
   assert.equal(hasEvent(list, { type: 'shown', studentId: 's1', version: 1 }), true);
   assert.equal(hasEvent(list, { type: 'shown', studentId: 's1', version: 2 }), false);
   assert.equal(recordEvent(list, { type: 'nonsense', at: 4 }), list);
-  let big = [];
-  for (let i = 0; i < EVENTS_MAX + 5; i++) big = recordEvent(big, { type: 'shown', studentId: 's' + i, at: i, version: 1 });
+  const big = recordEvent(longChain(EVENTS_MAX + 4), { type: 'shown', studentId: 'last', at: 1e9, version: 1 });
   assert.equal(big.length, EVENTS_MAX);
 });
 
@@ -86,9 +95,44 @@ test('the proof shows the whole story: version published, contract opened in the
   const shown = proof.body.events.find(e => e.type === 'shown');
   assert.deepEqual([shown.ip, shown.userAgent, shown.version], ['200.1.2.3', 'Android', 1]);
   assert.ok(proof.body.events.every((e, i, all) => i === 0 || e.at >= all[i - 1].at));
+  assert.equal(proof.body.chain.ok, true);
+  assert.equal(proof.body.chain.checked, 5);
+  assert.match(proof.body.events[2].hash, /^[0-9a-f]{64}$/);
 });
 
 test('a record change says which identity fields changed, never their values', () => {
   assert.equal(changedFields({ name: 'Ana', email: 'a@x.com' }, { name: 'Ana', email: 'b@x.com', cpf: '52998224725' }), 'e-mail, CPF');
   assert.equal(changedFields({ name: 'Ana' }, { name: 'Ana' }), '');
+});
+
+/* ---------- corrente de hashes (à prova de adulteração) ---------- */
+import { verifyChain } from '../gyms/contract-events.js';
+
+test('each event carries the hash of the one before, so the chain proves nothing was changed or removed', () => {
+  let list = recordEvent([], { type: 'published', at: 1, version: 1 });
+  list = recordEvent(list, { type: 'shown', studentId: 's1', at: 2, version: 1 });
+  list = recordEvent(list, { type: 'accepted', studentId: 's1', at: 3, version: 1, ip: '1.2.3.4' });
+  assert.equal(list[0].prev, '0'.repeat(64));
+  assert.equal(list[1].prev, list[0].hash);
+  assert.match(list[2].hash, /^[0-9a-f]{64}$/);
+  assert.deepEqual(verifyChain(list), { ok: true, checked: 3, legacy: 0, head: list[2].hash });
+
+  const edited = list.map((e, i) => (i === 1 ? { ...e, at: 99 } : e));
+  assert.deepEqual([verifyChain(edited).ok, verifyChain(edited).brokenAt], [false, 1]);
+  const removed = [list[0], list[2]];
+  assert.deepEqual([verifyChain(removed).ok, verifyChain(removed).brokenAt], [false, 1]);
+});
+
+test('events written before the chain existed are counted apart, and the chain starts after them', () => {
+  const legacy = [{ type: 'accepted', at: 1, studentId: 's1', version: 1 }];
+  const list = recordEvent(legacy, { type: 'proof-viewed', studentId: 's1', at: 2 });
+  assert.equal(list[1].prev, '0'.repeat(64));
+  assert.deepEqual(verifyChain(list), { ok: true, checked: 1, legacy: 1, head: list[1].hash });
+});
+
+test('when the log is trimmed to its limit, the oldest kept event still anchors the rest', () => {
+  const big = recordEvent(longChain(EVENTS_MAX + 2), { type: 'shown', studentId: 'last', at: 1e9, version: 1 });
+  const check = verifyChain(big);
+  assert.equal(check.ok, true);
+  assert.equal(check.checked, EVENTS_MAX);
 });

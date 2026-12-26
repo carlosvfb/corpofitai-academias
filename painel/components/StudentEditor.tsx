@@ -3,6 +3,7 @@
 // plano. O plano vai pela rota própria, que também ajusta o valor do débito automático.
 import { useState, type FormEvent } from 'react'
 import CpfField from '@/components/CpfField.tsx'
+import AddressFields from '@/components/AddressFields.tsx'
 import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
 import { formatBRL } from '@/lib/money.ts'
@@ -13,7 +14,8 @@ type Props = { student: Student; plans: Plan[]; post: Post; onDone: (notice: str
 
 export default function StudentEditor({ student, plans, post, onDone, onCancel }: Props) {
   const [f, setF] = useState({
-    name: student.name, email: student.email, cpf: student.cpf || '', phone: student.phone || '', birthDate: student.birthDate || '',
+    name: student.name, email: student.email, cpf: student.cpf || '', phone: student.phone || '',
+    cep: student.cep || '', street: student.street || '', number: student.number || '', complement: student.complement || '', city: student.city || '', state: student.state || '', birthDate: student.birthDate || '',
     guardianName: student.guardian?.name || '', guardianEmail: student.guardian?.email || '', planName: student.planName || ''
   })
   const [error, setError] = useState('')
@@ -26,7 +28,7 @@ export default function StudentEditor({ student, plans, post, onDone, onCancel }
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      await post('/api/academia/alunos/editar', { id: student.id, name: f.name, email: f.email, cpf: f.cpf, phone: f.phone, birthDate: f.birthDate, ...(minor ? { guardianName: f.guardianName, guardianEmail: f.guardianEmail } : {}) })
+      await post('/api/academia/alunos/editar', { id: student.id, name: f.name, email: f.email, cpf: f.cpf, phone: f.phone, cep: f.cep, street: f.street, number: f.number, complement: f.complement, city: f.city, state: f.state, birthDate: f.birthDate, ...(minor ? { guardianName: f.guardianName, guardianEmail: f.guardianEmail } : {}) })
       let debitUpdated = false
       if (f.planName !== (student.planName || '')) debitUpdated = (await post<{ debitUpdated: boolean }>('/api/academia/alunos/plano', { id: student.id, planName: f.planName })).debitUpdated
       const emailChanged = f.email.trim().toLowerCase() !== student.email
@@ -46,6 +48,7 @@ export default function StudentEditor({ student, plans, post, onDone, onCancel }
         <CpfField id={id('cpf')} value={f.cpf} onChange={v => setF(x => ({ ...x, cpf: v }))} />
         <div className="field"><label htmlFor={id('email')}>E-mail (o mesmo do app)</label><input id={id('email')} className="input" type="email" required maxLength={120} value={f.email} onChange={set('email')} /></div>
         <div className="field"><label htmlFor={id('phone')}>Telefone</label><input id={id('phone')} className="input" maxLength={30} value={f.phone} onChange={set('phone')} /></div>
+        <AddressFields prefix={id('end')} value={f} onChange={v => setF(x => ({ ...x, ...v }))} />
         <div className="field"><label htmlFor={id('birth')}>Data de nascimento</label><input id={id('birth')} className="input" type="date" value={f.birthDate} onChange={set('birthDate')} /></div>
         {minor && <>
           <div className="field"><label htmlFor={id('gname')}>Nome do responsável</label><input id={id('gname')} className="input" required maxLength={80} value={f.guardianName} onChange={set('guardianName')} /></div>

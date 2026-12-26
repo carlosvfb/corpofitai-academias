@@ -58,6 +58,19 @@ export function isValidCpf(v) {
 }
 export const formatCpf = v => { const d = normalizeCpf(v); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d; };
 
+/* Endereço do aluno, para a qualificação do CONTRATANTE no contrato. Tudo opcional na API (o
+ * painel pede); CEP com 8 números e UF entre as 27 siglas. */
+export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+export const ADDRESS_KEYS = ['cep', 'street', 'number', 'complement', 'city', 'state'];
+export function parseAddress(input) {
+  const cep = String(input?.cep ?? '').replace(/\D/g, '');
+  if (cep && cep.length !== 8) return { ok: false, code: 'cep', error: 'CEP inválido: são 8 números' };
+  const state = clean(input?.state, 2).toUpperCase();
+  if (state && !UFS.includes(state)) return { ok: false, code: 'state', error: 'UF inválida: use a sigla do estado, como DF ou SP' };
+  const value = { cep, street: clean(input?.street, 120), number: clean(input?.number, 10), complement: clean(input?.complement, 60), city: clean(input?.city, 60), state };
+  return { ok: true, value: Object.fromEntries(Object.entries(value).filter(([, v]) => v)) };
+}
+
 const cpfTaken = (students, cpf, exceptId) => !!cpf && students.some(s => s.id !== exceptId && s.status !== 'CANCELLED' && s.cpf === cpf);
 
 export function parseStudent(input, { now = Date.now() } = {}) {
@@ -67,6 +80,8 @@ export function parseStudent(input, { now = Date.now() } = {}) {
   if (!EMAIL.test(email)) return { ok: false, code: 'email', error: 'e-mail inválido' };
   const cpf = normalizeCpf(input.cpf);
   if (cpf && !isValidCpf(cpf)) return { ok: false, code: 'cpf', error: 'CPF inválido: confira os 11 números' };
+  const address = parseAddress(input);
+  if (!address.ok) return address;
   const minor = parseMinorInfo(input, { now });
   if (!minor.ok) return minor;
   return {
@@ -76,6 +91,7 @@ export function parseStudent(input, { now = Date.now() } = {}) {
       email,
       phone: clean(input.phone, 30),
       ...(cpf ? { cpf } : {}),
+      ...address.value,
       planName: clean(input.planName, 60),
       ...(minor.value.birthDate ? { birthDate: minor.value.birthDate } : {}),
       ...(minor.value.guardian ? { guardian: minor.value.guardian } : {}),
@@ -121,9 +137,11 @@ export function editStudent(students, id, value, { now }) {
     const err = new Error('já existe outro aluno em uso com esse e-mail'); err.code = 'email-taken'; throw err;
   }
   if (cpfTaken(students, value.cpf, id)) { const err = new Error('já existe outro aluno em uso com esse CPF'); err.code = 'cpf-taken'; throw err; }
-  const { birthDate: _b, guardian: _g, cpf: _c, ...rest } = current;
+  const { birthDate: _b, guardian: _g, cpf: _c, ...kept } = current;
+  const rest = Object.fromEntries(Object.entries(kept).filter(([k]) => !ADDRESS_KEYS.includes(k)));
+  const address = Object.fromEntries(ADDRESS_KEYS.filter(k => value[k]).map(k => [k, value[k]]));
   const student = {
-    ...rest, name: value.name, email: value.email, phone: value.phone, ...(value.cpf ? { cpf: value.cpf } : {}),
+    ...rest, name: value.name, email: value.email, phone: value.phone, ...(value.cpf ? { cpf: value.cpf } : {}), ...address,
     ...(value.birthDate ? { birthDate: value.birthDate } : {}), ...(value.guardian ? { guardian: value.guardian } : {}),
     updatedAt: now
   };

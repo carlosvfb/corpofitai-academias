@@ -4,7 +4,6 @@
 // trazer as cobranças novas; as notificações do Mercado Pago também atualizam sozinhas.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useGymData, useGymPost } from '@/components/GymContext.tsx'
-import DeskCardForm from '@/components/DeskCardForm.tsx'
 import CardQrDialog from '@/components/CardQrDialog.tsx'
 import { formatBRL } from '@/lib/money.ts'
 import { SUB_BADGE, SUB_LABEL, debitActions, debitLine, type MpConnection, type StudentDebit } from '@/lib/mp.ts'
@@ -65,7 +64,6 @@ export function MpBar({ connection, syncing, onSync, onError }: { connection?: M
 /** A situação do débito de um aluno, com os botões, para a linha da lista. */
 export function DebitCell({ debit, connection, onChanged, onError, onNotice }: { debit?: StudentDebit; connection?: MpConnection; onChanged: () => Promise<void>; onError: (m: string) => void; onNotice: (m: string) => void }) {
   const post = useGymPost()
-  const [open, setOpen] = useState(false)
   const [qrLink, setQrLink] = useState('')
   if (!debit || !connection?.connected) return null
   const s = debit.subscription?.status
@@ -77,7 +75,6 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
     try {
       const r = await post<{ initPoint: string }>('/api/academia/assinaturas', { studentId: debit!.studentId })
       await navigator.clipboard?.writeText(r.initPoint).catch(() => {})
-      setOpen(false)
       onNotice(`Link de ${debit!.name} copiado. O sistema não envia nada: cole e mande para o aluno pelo WhatsApp ou e-mail. Ele abre, entra no Mercado Pago com o mesmo e-mail do cadastro (${debit!.email}) e cadastra o cartão. O débito liga sozinho quando ele terminar. ${r.initPoint}`)
       await onChanged()
     } catch (e) { onError((e as Error).message) }
@@ -99,32 +96,15 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
     await navigator.clipboard?.writeText(qrLink).catch(() => {})
     onNotice(`Link de ${debit!.name} copiado: ${qrLink}`)
   }
-  const onToken = async (cardToken: string, deviceId: string) => {
-    const r = await post<{ status: string }>('/api/academia/assinaturas', { studentId: debit.studentId, cardToken, deviceId })
-    setOpen(false)
-    onNotice(r.status === 'authorized' ? `Débito automático de ${debit.name} ativado.` : `O Mercado Pago ainda está confirmando o cartão de ${debit.name}. Toque em Atualizar pagamentos em instantes.`)
-    await onChanged()
-  }
   return (
     <div className="sub" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
       {s && <span className={`badge ${SUB_BADGE[s]}`}>{SUB_LABEL[s]}</span>}
       <span>{debitLine(debit)}</span>
       {debitActions(debit).map(a => a === 'qr'
         ? <button key={a} className="btn btn-sm btn-primary" onClick={openQr}>Cadastrar cartão · {formatBRL(debit.price)}</button>
-        : a === 'card'
-        ? <button key={a} className="btn btn-sm btn-ghost" onClick={() => setOpen(true)}>Digitar cartão aqui</button>
         : a === 'link' ? <button key={a} className="btn btn-sm btn-ghost" onClick={link}>Copiar link para o aluno</button>
         : <button key={a} className={`btn btn-sm ${a === 'cancel' ? 'btn-danger' : ''}`} onClick={() => act(a)}>{ACTION_LABEL[a]}</button>)}
       {qrLink && <CardQrDialog name={debit.name} email={debit.email} amountCents={debit.price} link={qrLink} active={s === 'authorized'} check={checkQr} onCopy={copyQr} onClose={() => setQrLink('')} />}
-      {open && connection.publicKey && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label={`Cartão de ${debit.name}`}>
-          <div className="card">
-            <h2 className="display">Cartão de {debit.name}</h2>
-            <DeskCardForm publicKey={connection.publicKey} amountCents={debit.price} studentName={debit.name} onToken={onToken} onCancel={() => setOpen(false)} />
-            <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>O cartão não foi aprovado? <button type="button" className="linklike" onClick={() => { setOpen(false); openQr() }}>Mostre o QR para o aluno</button> cadastrar o cartão no celular dele, logado no Mercado Pago. É o que o antifraude aprova.</p>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

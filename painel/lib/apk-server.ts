@@ -2,8 +2,9 @@
 import 'server-only'
 import { apiFetch, getMe, readApiSession } from './session.ts'
 import type { ApkRecord } from './apk.ts'
+import type { GymDoc } from './gym-docs.ts'
 
-export type AdminGym = { id: string; slug: string; name: string; logoUrl?: string; apk?: ApkRecord | null }
+export type AdminGym = { id: string; slug: string; name: string; logoUrl?: string; apk?: ApkRecord | null; documents?: GymDoc[] }
 
 /** O Blob está ligado a este projeto? Sem ele não há onde guardar o APK. */
 export const blobConfigured = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID)

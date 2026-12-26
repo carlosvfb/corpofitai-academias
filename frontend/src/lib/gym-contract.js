@@ -90,3 +90,21 @@ export async function setHealthConsent(api, slug, { health, guardian, app } = {}
 
 /** The guardian's part of the form is complete. */
 export const guardianReady = g => !!g && String(g.name || '').trim().length >= 2 && RELATIONS.some(([id]) => id === g.relation) && g.confirm === true
+
+/** The contract in force with the student's own data, to read again any time (Settings → Ver
+ *  contrato): { gymName, version, updatedAt, text, acceptedVersion, acceptedAt }, or 'none' (the gym
+ *  has no contract), 'not-student' or 'error'. */
+export async function viewContract(api, slug) {
+  if (!slug) return 'error'
+  try {
+    const out = await api(`/api/academia/meu-contrato/ver?gym=${encodeURIComponent(slug)}`)
+    if (!out || !Number.isInteger(out.version) || !out.version || typeof out.text !== 'string' || !out.text) return 'none'
+    return {
+      gymName: typeof out.gymName === 'string' ? out.gymName : '',
+      version: out.version, updatedAt: Number(out.updatedAt) || 0, text: out.text,
+      acceptedVersion: Number.isInteger(out.acceptedVersion) ? out.acceptedVersion : 0, acceptedAt: Number(out.acceptedAt) || 0
+    }
+  } catch (e) {
+    return e?.status === 403 ? 'not-student' : 'error'
+  }
+}

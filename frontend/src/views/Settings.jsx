@@ -1571,6 +1571,8 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           {/* Gym apps: the student's health data choice, to give or take back (views/HealthConsent.jsx). */}
           {!g.title && ctx.gymBrand && rememberedHealth() && <Row icon="heart" iconTint="var(--red)" title="Dados de saúde"
             value={rememberedHealth()?.granted === true ? 'Autorizado' : 'Não autorizado'} accessory="chevron" onClick={() => nav('/dados-de-saude')} className="sp-root-row" />}
+          {/* Gym apps: the student reads the contract again any time (views/MyContract.jsx). */}
+          {!g.title && ctx.gymBrand && rememberedHealth() && <Row icon="clipboard" iconTint="var(--acc)" title="Ver contrato" accessory="chevron" onClick={() => nav('/meu-contrato')} className="sp-root-row" />}
           {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}
             value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />)}
           {/* The phone app sets up its own Coach on the Coach page in Connections; in a hosted app the

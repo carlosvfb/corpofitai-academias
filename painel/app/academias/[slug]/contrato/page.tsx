@@ -8,6 +8,7 @@ import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import { canManage } from '@/lib/labels.ts'
 import type { GymContract, ContractRow } from '@/lib/types.ts'
 import SignedContractCell from '@/components/SignedContractCell.tsx'
+import { joinAroundParty, partyLine, splitAroundParty } from '@/lib/contract-text.ts'
 
 const MIN = 50
 const MAX = 40000
@@ -18,18 +19,25 @@ export default function Contrato() {
   const manager = canManage(role)
   const { data, error, setError, reload } = useGymData<{ contract: GymContract | null; students: ContractRow[] }>('/api/academia/contrato')
   const post = useGymPost()
-  const [text, setText] = useState('')
+  // O texto em volta do bloco fixo do CONTRATANTE: o que vem antes e o que vem depois.
+  const [before, setBefore] = useState('')
+  const [after, setAfter] = useState('')
+  const text = joinAroundParty(before, after)
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
 
-  useEffect(() => { if (data && !dirty) setText(data.contract?.text || '') }, [data, dirty])
+  useEffect(() => {
+    if (!data || dirty) return
+    const parts = splitAroundParty(data.contract?.text || '')
+    setBefore(parts.before); setAfter(parts.after)
+  }, [data, dirty])
 
   const contract = data?.contract || null
   const rows = data?.students || []
   const current = (r: ContractRow) => !!contract && r.version === contract.version
   const accepted = rows.filter(current).length
-  const length = text.trim().length
+  const length = (before.trim() + after.trim()).length
   const tooShort = length > 0 && length < MIN
 
   async function save() {
@@ -64,10 +72,21 @@ export default function Contrato() {
           <p className="muted" style={{ marginTop: 8 }}>
             Escreva entre dois asteriscos, **assim**, as cláusulas que limitam direitos do aluno (multa, fidelidade, cancelamento): o app mostra esse trecho em destaque, como pede o Código de Defesa do Consumidor (art. 54, § 4º). Lembre também do direito de desistir em 7 dias de quem contrata fora da academia (art. 49).
           </p>
-          <textarea aria-label="Texto do contrato" className="input" readOnly={!manager}
-            style={{ width: '100%', minHeight: 420, height: 'auto', padding: 14, marginTop: 14, lineHeight: 1.5, resize: 'vertical', fontFamily: 'inherit' }}
-            maxLength={MAX} value={text} placeholder={manager ? 'Contrato de prestação de serviços…' : 'A academia ainda não tem contrato.'}
-            onChange={e => { setText(e.target.value); setDirty(true); setNotice('') }} />
+          <label className="muted" style={{ display: 'block', marginTop: 14, fontSize: 13 }} htmlFor="contrato-antes">Antes dos dados do aluno (título, nome da academia, CNPJ…), opcional</label>
+          <textarea id="contrato-antes" className="input" readOnly={!manager}
+            style={{ width: '100%', minHeight: 110, height: 'auto', padding: 14, marginTop: 6, lineHeight: 1.5, resize: 'vertical', fontFamily: 'inherit' }}
+            maxLength={MAX} value={before} placeholder={manager ? 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS\nCONTRATADA: Academia …, CNPJ …' : ''}
+            onChange={e => { setBefore(e.target.value); setDirty(true); setNotice('') }} />
+          <div aria-label="Dados do aluno, fixos no contrato" style={{ margin: '10px 0', padding: '12px 14px', borderRadius: 10, border: '1px dashed var(--brand)', background: 'color-mix(in srgb, var(--brand) 8%, transparent)', lineHeight: 1.5 }}>
+            <div style={{ fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--brand)', fontWeight: 700, marginBottom: 4 }}>Fixo: dados de cada aluno, preenchidos sozinhos</div>
+            {partyLine({ name: 'João da Silva Teste', cpf: '00000000000', street: 'Rua Modelo', number: '200', city: 'Brasília', state: 'DF', cep: '70000000', phone: '(61) 90000-0000', email: 'joao@example.com' })}
+            <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>Este bloco sempre aparece no contrato, no app e no impresso, com o nome, CPF, endereço, telefone e e-mail do cadastro do aluno. Ele não pode ser tirado: escreva antes ou depois dele.</div>
+          </div>
+          <label className="muted" style={{ display: 'block', fontSize: 13 }} htmlFor="contrato-depois">Depois dos dados do aluno (as cláusulas)</label>
+          <textarea id="contrato-depois" className="input" readOnly={!manager}
+            style={{ width: '100%', minHeight: 380, height: 'auto', padding: 14, marginTop: 6, lineHeight: 1.5, resize: 'vertical', fontFamily: 'inherit' }}
+            maxLength={MAX} value={after} placeholder={manager ? 'As partes acima firmam o presente contrato…\n\nCLÁUSULA 1ª – DO OBJETO…' : 'A academia ainda não tem contrato.'}
+            onChange={e => { setAfter(e.target.value); setDirty(true); setNotice('') }} />
           {manager && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-primary" disabled={busy || !dirty || tooShort} onClick={save}>{busy ? 'Salvando…' : 'Salvar contrato'}</button>
