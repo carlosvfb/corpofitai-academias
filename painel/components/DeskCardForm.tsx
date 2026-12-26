@@ -13,7 +13,7 @@ const SECURITY_URL = 'https://www.mercadopago.com/v2/security.js'
 type CardFormData = { token?: string }
 type CardForm = { getCardFormData: () => CardFormData; createCardToken?: () => Promise<CardFormData>; unmount: () => void }
 type MercadoPagoCtor = new (key: string, opts: { locale: string }) => { cardForm: (cfg: unknown) => CardForm }
-declare global { interface Window { MercadoPago?: MercadoPagoCtor; MP_DEVICE_SESSION_ID?: string } }
+declare global { interface Window { MercadoPago?: MercadoPagoCtor; MP_DEVICE_SESSION_ID?: string; _device_profiling_status?: { completeTime?: number } } }
 
 function loadSdk(): Promise<MercadoPagoCtor> {
   if (window.MercadoPago) return Promise.resolve(window.MercadoPago)
@@ -33,9 +33,10 @@ function loadSecurity() {
   document.head.appendChild(s)
 }
 
-/** O Device ID, esperando um pouco se o script de segurança ainda está carregando. */
+/** O Device ID, esperando a análise do aparelho terminar (leva uns 3 s depois de carregar). */
 async function deviceId(): Promise<string> {
-  for (let i = 0; i < 20 && !window.MP_DEVICE_SESSION_ID; i++) await new Promise(r => setTimeout(r, 100))
+  const done = () => !!window.MP_DEVICE_SESSION_ID && !!window._device_profiling_status?.completeTime
+  for (let i = 0; i < 60 && !done(); i++) await new Promise(r => setTimeout(r, 100))
   return window.MP_DEVICE_SESSION_ID || ''
 }
 

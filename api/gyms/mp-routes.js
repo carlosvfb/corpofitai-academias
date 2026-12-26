@@ -223,7 +223,8 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
       // O token do cartão vem dos campos seguros do Mercado Pago: uso único, nunca guardado nem logado.
       const cardTokenId = typeof body.cardToken === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(body.cardToken) ? body.cardToken : '';
       if (body.cardToken !== undefined && !cardTokenId) return json(res, 400, { error: 'cartão inválido, digite de novo', code: 'card' });
-      const deviceId = typeof body.deviceId === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(body.deviceId) ? body.deviceId : '';
+      // O Device ID do security.js tem uns 230 caracteres (letras, números e pontos).
+      const deviceId = typeof body.deviceId === 'string' && /^[A-Za-z0-9_.:-]{8,512}$/.test(body.deviceId) ? body.deviceId : '';
       const out = await createFor(ctx.gym, student, ctx.user.id, { cardTokenId, deviceId });
       if (out.code !== 200) return json(res, out.code, { error: out.error, code: out.err });
       audit(req, 'academia.assinatura.criar', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id}` });

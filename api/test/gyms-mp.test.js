@@ -283,8 +283,10 @@ test('without a validation payment the refusal keeps the general message', async
 test('the device id from the panel goes to Mercado Pago as X-meli-session-id, a bad one is dropped', async () => {
   const ok = { 'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } } };
   const h = harness({ responses: ok });
-  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', deviceId: 'armor.abc123def456' });
-  assert.equal(h.calls[0].session, 'armor.abc123def456');
+  const realShape = 'armor.' + 'a1B2c3D4e5'.repeat(22) + '.x9';
+  assert.ok(realShape.length > 200);
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', deviceId: realShape });
+  assert.equal(h.calls[0].session, realShape);
   const h2 = harness({ responses: ok });
   await call(h2, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', deviceId: 'bad id<script>' });
   assert.equal(h2.calls[0].session, undefined);
