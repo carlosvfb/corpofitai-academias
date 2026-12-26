@@ -70,3 +70,43 @@ test('a student (no staff role) gets 403 and nothing is written', async () => {
   assert.equal(res.code, 403);
   assert.equal(h.state.saves, 0);
 });
+
+/* ---------- o que a academia tem (kit.js) ---------- */
+import { cleanKit, kitOf } from '../gyms/kit.js';
+import { publicBrand } from '../gyms/brand.js';
+
+test('the kit keeps only known equipment and machines, once each', () => {
+  assert.deepEqual(cleanKit({ equipment: ['dumbbell', 'laser', 'dumbbell', 7], machines: ['leg-press', 'teleporter'] }),
+    { equipment: ['dumbbell'], machines: ['leg-press'] });
+  assert.deepEqual(cleanKit(null), { equipment: [], machines: [] });
+});
+
+test('a gym with nothing ticked has no kit, so the app does not filter', () => {
+  assert.equal(kitOf({}), null);
+  assert.equal(kitOf({ kit: { equipment: [], machines: [] } }), null);
+  assert.deepEqual(kitOf({ kit: { equipment: ['cable'], machines: [] } }), { equipment: ['cable'], machines: [] });
+});
+
+test('the manager saves the kit, every staff member reads it, and the public brand carries it', async () => {
+  const h = harness({ id: 'gerente' });
+  const save = {};
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['dumbbell', 'bench'], machines: ['leg-press'] } }, save);
+  assert.equal(save.code, 200);
+  assert.equal(h.state.saves, 1);
+  const read = {};
+  await h.routes['GET /api/academia/kit']({ url: '/api/academia/kit?gym=alfa' }, read);
+  assert.deepEqual(read.body.kit, { equipment: ['dumbbell', 'bench'], machines: ['leg-press'] });
+  assert.ok(read.body.options.machines.length > 20);
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit, { equipment: ['dumbbell', 'bench'], machines: ['leg-press'] });
+});
+
+test('reception can read the kit but not change it', async () => {
+  const h = harness({ id: 'rec' });
+  const save = {};
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['dumbbell'] } }, save);
+  assert.equal(save.code, 403);
+  assert.equal(h.state.saves, 0);
+  const read = {};
+  await h.routes['GET /api/academia/kit']({ url: '/api/academia/kit?gym=alfa' }, read);
+  assert.equal(read.code, 200);
+});

@@ -2,6 +2,7 @@ import { t } from './i18n-core.js'
 import { EXDB } from './exercises-data.js'
 import { ownsNoDumbbells } from './dumbbells.js'
 import { machineKindOf, profileMachines, NO_MACHINE } from './machine-kinds.js'
+import { appBrand } from './app-brand.js'
 
 // Pieces of kit the catalogue never names as an exercise's equipment — "dumbbell bench press" is
 // tagged `dumbbell`, yet it needs a bench; "chin-up" is tagged `body weight`, yet it needs a bar.
@@ -89,8 +90,19 @@ const homeKitProfile = S => {
   return { id: '', name, equipment, accV: ACC_V, ...(noBells ? { noDumbbells: true } : {}), ...(bench !== 'adjustable' ? { bench } : {}) }
 }
 
+// The gym's own kit (api/gyms/kit.js, ticked once in the panel), in a gym app: it filters for every
+// student and professor there, without anyone setting up a profile. A profile the user picked
+// still wins; the picker's Show all still shows everything. No id, like the home kit, so nothing
+// mistakes it for a saved profile.
+export function gymKitProfile() {
+  const b = appBrand()
+  const kit = b?.kit
+  if (!kit || (!kit.equipment?.length && !kit.machines?.length)) return null
+  return { id: '', name: b.name || b.appName || '', equipment: [...(kit.equipment || [])], machines: [...(kit.machines || [])], accV: ACC_V, gym: true }
+}
+
 export function activeProfile(S) {
-  return filteringProfile(S) || (ownsNoDumbbells(S) || benchSetting(S) !== 'adjustable' ? homeKitProfile(S) : null)
+  return filteringProfile(S) || gymKitProfile() || (ownsNoDumbbells(S) || benchSetting(S) !== 'adjustable' ? homeKitProfile(S) : null)
 }
 
 // Whether an exercise is usable under the active profile. With filtering off, or no profile

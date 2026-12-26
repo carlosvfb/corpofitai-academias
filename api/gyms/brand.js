@@ -1,3 +1,5 @@
+import { kitOf } from './kit.js';
+
 /* A marca pública de cada academia: o que o app do aluno mostra (nome, logo, cores) e o que o build
  * do APK dela precisa (nome sob o ícone, id do Android). Nada aqui é segredo; equipe, contato e APK
  * ficam de fora. A rota pública responde sem sessão, porque o app mostra a marca já na tela de login. */
@@ -34,7 +36,9 @@ export function publicBrand(gym, { panelUrl = '' } = {}) {
     // O SHA-256 dessa versão: o app só instala o arquivo baixado se bater (vazio = sem atualização pelo app).
     apkSha256: gym.apk?.sha256 || '',
     // Se a academia inclui a IA: o app mostra o Coach só quando é verdade.
-    ai: !!gym.aiEnabled
+    ai: !!gym.aiEnabled,
+    // O que a academia tem (kit.js): o app filtra os exercícios por isso. null = sem filtro.
+    kit: kitOf(gym)
   };
 }
 

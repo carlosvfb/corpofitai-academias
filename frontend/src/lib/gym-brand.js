@@ -43,7 +43,17 @@ function cleanBrand(v) {
     apkUrl: /^https:\/\//.test(text(v.apkUrl, 500)) && /^[0-9a-f]{64}$/.test(v.apkSha256 || '') ? text(v.apkUrl, 500) : '',
     apkSha256: /^https:\/\//.test(text(v.apkUrl, 500)) && /^[0-9a-f]{64}$/.test(v.apkSha256 || '') ? v.apkSha256 : '',
     ai: v.ai === true,
+    // What the gym has (api/gyms/kit.js): the exercise filter for everyone in it. Null = no filter.
+    kit: cleanKit(v.kit),
   }
+}
+
+const ID = /^[a-z0-9][a-z0-9 -]{0,39}$/
+function cleanKit(k) {
+  if (!k || typeof k !== 'object') return null
+  const ids = list => [...new Set((Array.isArray(list) ? list : []).filter(v => typeof v === 'string' && ID.test(v)))].slice(0, 120)
+  const equipment = ids(k.equipment), machines = ids(k.machines)
+  return equipment.length || machines.length ? { equipment, machines } : null
 }
 
 export function readStoredBrand(storage) {

@@ -7,6 +7,7 @@ const headers = (h: Record<string, string>) => ({ get: (k: string) => h[k.toLowe
 test('only gym and gym-admin API paths pass the bridge', () => {
   assert.equal(isAllowedApiPath('/api/academia/alunos'), true)
   assert.equal(isAllowedApiPath('/api/academia/catraca/entrada'), true)
+  assert.equal(isAllowedApiPath('/api/academia/kit'), true)
   assert.equal(isAllowedApiPath('/api/admin/academias/update'), true)
   assert.equal(isAllowedApiPath('/api/data'), false)
   assert.equal(isAllowedApiPath('/api/admin/users'), false)
