@@ -6,8 +6,8 @@ import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
 import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
-import { formatBRL } from '@/lib/money.ts'
 import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
+import StudentEditor from '@/components/StudentEditor.tsx'
 
 const EMPTY = { name: '', email: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
 const BADGE: Record<string, string> = { ACTIVE: 'badge-ok', ENROLLED: 'badge-brand', SUSPENDED: 'badge-warn', CANCELLED: 'badge-bad' }
@@ -22,7 +22,7 @@ export default function Alunos() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
-  const [planFor, setPlanFor] = useState<{ id: string; planName: string } | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
 
   const minor = isMinorBirth(form.birthDate)
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
@@ -47,27 +47,6 @@ export default function Alunos() {
   }
 
   // Data de nascimento e responsável de quem já está cadastrado.
-  async function editGuardian(student: Student) {
-    const birthDate = window.prompt(`Data de nascimento de ${student.name} (AAAA-MM-DD). Deixe vazio para tirar.`, student.birthDate || '')
-    if (birthDate === null) return
-    let guardianName = student.guardian?.name || ''
-    let guardianEmail = student.guardian?.email || ''
-    if (isMinorBirth(birthDate.trim())) {
-      const n = window.prompt('Menor de idade: nome do responsável (mãe, pai ou responsável legal)', guardianName)
-      if (n === null) return
-      const e = window.prompt('E-mail do responsável', guardianEmail)
-      if (e === null) return
-      guardianName = n; guardianEmail = e
-    }
-    setError(''); setNotice('')
-    try {
-      await post('/api/academia/alunos/responsavel', { id: student.id, birthDate: birthDate.trim(), guardianName, guardianEmail })
-      setNotice(`Dados de ${student.name} salvos.`)
-      await reload()
-    } catch (err) { setError((err as Error).message) }
-  }
-
-  // Cancelar a matrícula cancela junto o débito automático no Mercado Pago (o cartão para de ser cobrado).
   async function cancelStudent(student: Student) {
     const sub = debits.byStudent.get(student.id)?.subscription
     const live = !!sub && ['authorized', 'paused', 'pending'].includes(sub.status)
@@ -75,17 +54,6 @@ export default function Alunos() {
     try {
       const r = await post<{ debitCancelled: boolean }>('/api/academia/alunos/cancelar', { id: student.id })
       setNotice(r.debitCancelled ? `Matrícula de ${student.name} cancelada, e o débito automático também.` : `Matrícula de ${student.name} cancelada.`)
-      await reload(); await debits.reload()
-    } catch (err) { setError((err as Error).message) }
-  }
-
-  // Troca o plano de quem já está matriculado. Com débito automático ligado, o valor muda também no Mercado Pago.
-  async function savePlan(student: Student, planName: string) {
-    setError(''); setNotice('')
-    try {
-      const r = await post<{ debitUpdated: boolean }>('/api/academia/alunos/plano', { id: student.id, planName })
-      setPlanFor(null)
-      setNotice(r.debitUpdated ? `Plano de ${student.name} trocado. O débito automático passa a cobrar o novo valor a partir da próxima cobrança.` : `Plano de ${student.name} salvo.`)
       await reload(); await debits.reload()
     } catch (err) { setError((err as Error).message) }
   }
@@ -125,19 +93,10 @@ export default function Alunos() {
                   {studentActions(s.status, s.paidThisMonth).map(([to, label]) => (
                     <button key={to} className={`btn btn-sm ${to === 'CANCELLED' ? 'btn-danger' : ''}`} onClick={() => changeStatus(s, to)}>{label}</button>
                   ))}
-                  {s.status !== 'CANCELLED' && <button className="btn btn-sm" onClick={() => setPlanFor(planFor?.id === s.id ? null : { id: s.id, planName: s.planName || '' })}>Plano</button>}
+                  <button className="btn btn-sm" onClick={() => setEditing(editing === s.id ? null : s.id)}>Editar</button>
                   <button className="btn btn-sm" onClick={() => newPassword(s)}>Nova senha</button>
-                  <button className="btn btn-sm btn-ghost" onClick={() => editGuardian(s)}>Nascimento</button>
                 </div>
-                {planFor?.id === s.id && (
-                  <div className="actions" style={{ width: '100%', display: 'flex', gap: 8, alignItems: 'center' }}>
-                    <select className="select" aria-label={`Plano de ${s.name}`} value={planFor.planName} onChange={e => setPlanFor({ id: s.id, planName: e.target.value })} style={{ flex: 1 }}>
-                      <option value="">Sem plano</option>
-                      {activePlans.map(p => <option key={p.id} value={p.name}>{p.name} · {formatBRL(p.priceCents)}</option>)}
-                    </select>
-                    <button className="btn btn-sm btn-primary" onClick={() => savePlan(s, planFor.planName)}>Salvar plano</button>
-                  </div>
-                )}
+                {editing === s.id && <StudentEditor student={s} plans={activePlans} post={post} onCancel={() => setEditing(null)} onDone={async msg => { setEditing(null); setError(''); setNotice(msg); await reload(); await debits.reload() }} />}
               </li>
             ))}
           </ul>

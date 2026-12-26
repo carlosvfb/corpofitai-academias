@@ -554,3 +554,11 @@ describe('Settings → Sign-in e-mail', () => {
     expect(button(host, 'Remove e-mail')).toBeUndefined()
   })
 })
+
+describe('gym first access errors', () => {
+  it('an e-mail that already has an account is told to sign in, not to register', async () => {
+    const { gymFirstAccessError } = await import('./PasswordAuth.jsx')
+    expect(gymFirstAccessError({ data: { code: 'email-taken' } })).toMatch(/já tem uma conta/)
+    expect(gymFirstAccessError({ data: { code: 'not-student' } })).toMatch(/não está cadastrado como aluno/)
+  })
+})

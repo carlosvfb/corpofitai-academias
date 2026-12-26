@@ -87,6 +87,26 @@ export function setStatus(students, id, status, { now }) {
   return { students: students.map(s => (s.id === id ? student : s)), student };
 }
 
+/**
+ * Edita nome, e-mail, telefone, nascimento e responsável de um aluno (o plano e a situação têm
+ * rotas próprias). `value` vem de parseStudent. Lança erro com `code` para aluno inexistente ou
+ * e-mail de outro aluno em uso.
+ */
+export function editStudent(students, id, value, { now }) {
+  const current = students.find(s => s.id === id);
+  if (!current) { const err = new Error('aluno não encontrado'); err.code = 'not-found'; throw err; }
+  if (students.some(s => s.id !== id && s.status !== 'CANCELLED' && s.email === value.email)) {
+    const err = new Error('já existe outro aluno em uso com esse e-mail'); err.code = 'email-taken'; throw err;
+  }
+  const { birthDate: _b, guardian: _g, ...rest } = current;
+  const student = {
+    ...rest, name: value.name, email: value.email, phone: value.phone,
+    ...(value.birthDate ? { birthDate: value.birthDate } : {}), ...(value.guardian ? { guardian: value.guardian } : {}),
+    updatedAt: now
+  };
+  return { students: students.map(s => (s.id === id ? student : s)), student };
+}
+
 /** Muda a data de nascimento e o responsável de um aluno já cadastrado. */
 export function setMinorInfo(students, id, info, { now }) {
   const current = students.find(s => s.id === id);

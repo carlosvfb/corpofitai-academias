@@ -76,7 +76,7 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
       const r = await post<{ initPoint: string }>('/api/academia/assinaturas', { studentId: debit!.studentId })
       await navigator.clipboard?.writeText(r.initPoint).catch(() => {})
       setOpen(false)
-      onNotice(`Link de ${debit!.name} copiado. Envie para o aluno (WhatsApp, e-mail): ele abre, entra no Mercado Pago com o mesmo e-mail do cadastro (${debit!.email}) e cadastra o cartão. O débito liga sozinho quando ele terminar. ${r.initPoint}`)
+      onNotice(`Link de ${debit!.name} copiado. O sistema não envia nada: cole e mande para o aluno pelo WhatsApp ou e-mail. Ele abre, entra no Mercado Pago com o mesmo e-mail do cadastro (${debit!.email}) e cadastra o cartão. O débito liga sozinho quando ele terminar. ${r.initPoint}`)
       await onChanged()
     } catch (e) { onError((e as Error).message) }
   }
@@ -92,14 +92,14 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
       <span>{debitLine(debit)}</span>
       {debitActions(debit).map(a => a === 'card'
         ? <button key={a} className="btn btn-sm btn-primary" onClick={() => setOpen(true)}>Cadastrar cartão · {formatBRL(debit.price)}</button>
-        : a === 'link' ? <button key={a} className="btn btn-sm btn-ghost" onClick={link}>Link para o aluno</button>
+        : a === 'link' ? <button key={a} className="btn btn-sm btn-ghost" onClick={link}>Copiar link para o aluno</button>
         : <button key={a} className={`btn btn-sm ${a === 'cancel' ? 'btn-danger' : ''}`} onClick={() => act(a)}>{ACTION_LABEL[a]}</button>)}
       {open && connection.publicKey && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label={`Cartão de ${debit.name}`}>
           <div className="card">
             <h2 className="display">Cartão de {debit.name}</h2>
             <DeskCardForm publicKey={connection.publicKey} amountCents={debit.price} studentName={debit.name} onToken={onToken} onCancel={() => setOpen(false)} />
-            <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>O cartão não foi aprovado? <button type="button" className="linklike" onClick={link}>Mande o link para o aluno</button> cadastrar o cartão no Mercado Pago, logado na conta dele.</p>
+            <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>O cartão não foi aprovado? <button type="button" className="linklike" onClick={link}>Copie o link para o aluno</button> cadastrar o cartão no Mercado Pago, logado na conta dele.</p>
           </div>
         </div>
       )}

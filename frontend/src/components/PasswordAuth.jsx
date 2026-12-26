@@ -161,6 +161,15 @@ export const openPasswordSignIn = (onPasskey, start) => ui().openSheet(close => 
 // `gym` (a gym's own app, views/Login.jsx): the student's first access. The e-mail the reception
 // registered is required, and the server refuses anyone who is not a student there. Gym apps run
 // in pt-BR only, so those few texts are Portuguese as they are.
+// A gym's first access: an e-mail that already has an account signs in with that account's
+// password (the first access never sets a password on an existing account).
+export function gymFirstAccessError(e) {
+  const code = e?.data?.code
+  if (code === 'not-student') return 'Este e-mail não está cadastrado como aluno desta academia. Fale com a recepção.'
+  if (code === 'email-taken') return 'Este e-mail já tem uma conta, então você não precisa do primeiro acesso. Feche aqui, toque em Entrar e use esse e-mail com a senha que você já tem. Esqueceu a senha? Toque em Esqueci a senha.'
+  return passwordError(e)
+}
+
 export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode, gym = '' }) {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
@@ -187,7 +196,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
       st.setUser(u); close()
       if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
       else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
-    } catch (e) { setErr(gym && e?.data?.code === 'not-student' ? 'Este e-mail não está cadastrado como aluno desta academia. Fale com a recepção.' : passwordError(e)) }
+    } catch (e) { setErr(gym ? gymFirstAccessError(e) : passwordError(e)) }
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>

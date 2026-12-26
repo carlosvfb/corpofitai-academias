@@ -130,3 +130,29 @@ test('a cancelled student can rejoin as enrolled, unless their e-mail is in use 
   await h.routes['POST /api/academia/alunos/status']({ url, body: { id: 'a1', status: 'ENROLLED' } }, taken);
   assert.equal(taken.body.code, 'email-taken');
 });
+
+test('reception edits name, e-mail, phone and birth date, keeping status and plan', async () => {
+  const h = harness({ sessionUser: { id: 'rec1' } });
+  const created = {};
+  await h.routes['POST /api/academia/alunos']({ url: '/api/academia/alunos?gym=alfa', body: { name: 'Ana', email: 'ana@x.co', planName: 'Mensal' } }, created);
+  const id = created.body.student.id;
+  const res = {};
+  await h.routes['POST /api/academia/alunos/editar']({ url: '/api/academia/alunos/editar?gym=alfa', body: { id, name: 'Ana Souza', email: 'Ana.Souza@X.co', phone: '11 99999-0000', birthDate: '1950-05-20' } }, res);
+  assert.equal(res.code, 200);
+  const s = res.body.student;
+  assert.deepEqual([s.name, s.email, s.phone, s.birthDate, s.planName, s.status], ['Ana Souza', 'ana.souza@x.co', '11 99999-0000', '1950-05-20', 'Mensal', 'ENROLLED']);
+});
+
+test('an edit is refused for a bad e-mail, an e-mail of another student, or a minor without guardian', async () => {
+  const h = harness({ sessionUser: { id: 'rec1' } });
+  const a = {}, b = {};
+  await h.routes['POST /api/academia/alunos']({ url: '/api/academia/alunos?gym=alfa', body: { name: 'Ana', email: 'ana@x.co' } }, a);
+  await h.routes['POST /api/academia/alunos']({ url: '/api/academia/alunos?gym=alfa', body: { name: 'Bia', email: 'bia@x.co' } }, b);
+  const edit = async body => { const r = {}; await h.routes['POST /api/academia/alunos/editar']({ url: '/api/academia/alunos/editar?gym=alfa', body: { id: a.body.student.id, name: 'Ana', ...body } }, r); return r; };
+  assert.equal((await edit({ email: 'nope' })).body.code, 'email');
+  assert.equal((await edit({ email: 'bia@x.co' })).body.code, 'email-taken');
+  assert.equal((await edit({ email: 'ana@x.co', birthDate: '1962-01-01' })).body.code, 'guardian');
+  const missing = {};
+  await h.routes['POST /api/academia/alunos/editar']({ url: '/api/academia/alunos/editar?gym=alfa', body: { id: 'none', name: 'X', email: 'x@x.co' } }, missing);
+  assert.equal(missing.code, 404);
+});

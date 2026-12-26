@@ -2,7 +2,7 @@
 
 // Só estes caminhos da API passam pela ponte. Nada do app do aluno (treinos, dados, coach).
 const ALLOWED: RegExp[] = [
-  /^\/api\/academia\/(minhas|alunos|alunos\/status|alunos\/senha|alunos\/responsavel|alunos\/plano|alunos\/cancelar|mensalidades|planos|planos\/ativar|equipe|equipe\/remover|equipamentos|equipamentos\/situacao|kit|contrato|contrato\/comprovante|catraca|catraca\/entrada|mercadopago|mercadopago\/conectar|mercadopago\/desconectar|assinaturas|assinaturas\/acao|assinaturas\/sincronizar)$/,
+  /^\/api\/academia\/(minhas|alunos|alunos\/status|alunos\/senha|alunos\/responsavel|alunos\/plano|alunos\/cancelar|alunos\/editar|mensalidades|planos|planos\/ativar|equipe|equipe\/remover|equipamentos|equipamentos\/situacao|kit|contrato|contrato\/comprovante|catraca|catraca\/entrada|mercadopago|mercadopago\/conectar|mercadopago\/desconectar|assinaturas|assinaturas\/acao|assinaturas\/sincronizar)$/,
   /^\/api\/admin\/academias(\/update)?$/
 ]
 

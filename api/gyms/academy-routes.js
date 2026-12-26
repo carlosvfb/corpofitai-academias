@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { canManageGym } from './access.js';
 import { currentPeriodUtc, paidFor, canSetActive } from './access-control.js';
-import { parseStudent, addStudent, setStatus, canRejoin, parseMinorInfo, setMinorInfo } from './students.js';
+import { parseStudent, addStudent, setStatus, canRejoin, parseMinorInfo, setMinorInfo, editStudent } from './students.js';
 
 export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
   const newId = prefix => prefix + crypto.randomBytes(8).toString('hex');
@@ -67,6 +67,21 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
         const out = setStatus(bucket(ctx.gym.id), String(body.id || ''), String(body.status || ''), { now: now() });
         store(ctx.gym.id, out.students);
         audit(req, 'academia.aluno.status', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name} → ${out.student.status}` });
+        json(res, 200, { ok: true, student: out.student });
+      } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
+    },
+
+    // Nome, e-mail, telefone e nascimento de um aluno já cadastrado (o plano vai por /alunos/plano).
+    'POST /api/academia/alunos/editar': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      const parsed = parseStudent(body, { now: now() });
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      try {
+        const out = editStudent(bucket(ctx.gym.id), String(body.id || ''), parsed.value, { now: now() });
+        store(ctx.gym.id, out.students);
+        audit(req, 'academia.aluno.editar', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.id}` });
         json(res, 200, { ok: true, student: out.student });
       } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
     },
