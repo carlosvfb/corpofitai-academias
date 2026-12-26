@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { canManageGym, staffRole } from './access.js';
 import {
   mpConfig, mpKey, buildAuthUrl, addState, consumeState, connectionFrom, publicConnection, mpRequest, exchangeCode,
-  sellerToken, externalRef, preapprovalBody, subscriptionFrom, currentSubscription, recordMpPayment, verifySignature, readNotification
+  sellerToken, refusalMessage, externalRef, preapprovalBody, subscriptionFrom, currentSubscription, recordMpPayment, verifySignature, readNotification
 } from './mp.js';
 
 // Quantas assinaturas uma sincronização consulta por vez (as que estão há mais tempo sem consulta).
@@ -85,8 +85,10 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
     catch (e) { return { code: 400, error: e.message, err: e.code || 'invalid' }; }
     const r = await mpRequest(fetchImpl, { method: 'POST', path: '/preapproval', token, body });
     if (!r.ok || !r.data?.id) {
-      console.error('mercadopago: preapproval create failed', gym.slug, r.status, r.data?.message || r.error || '');
-      return { code: 502, error: r.status === 400 ? `O Mercado Pago recusou: ${String(r.data?.message || 'confira o e-mail do aluno e o valor do plano').slice(0, 160)}` : 'O Mercado Pago não respondeu. Tente de novo.', err: 'mp' };
+      // Só o código e a explicação do Mercado Pago (nunca o token do cartão nem dados do aluno).
+      const cause = Array.isArray(r.data?.cause) ? r.data.cause.map(x => `${x.code || ''}:${x.description || ''}`).join(' | ').slice(0, 300) : '';
+      console.error('mercadopago: preapproval create failed', gym.slug, r.status, r.data?.message || r.error || '', r.data?.error || '', cause, cardTokenId ? 'desk' : 'link');
+      return { code: 502, error: r.status >= 400 && r.status < 500 ? refusalMessage(r.data) : 'O Mercado Pago não respondeu. Tente de novo.', err: 'mp' };
     }
     const at = now();
     const sub = subscriptionFrom({ id: newId('sub_'), studentId: student.id, externalReference, createdAt: at, createdBy: by, via: cardTokenId ? 'desk' : 'link' }, r.data, at);
@@ -112,8 +114,10 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
   async function syncOne(gymId, token, sub) {
     const r = await mpRequest(fetchImpl, { path: `/preapproval/${encodeURIComponent(sub.preapprovalId)}`, token });
     if (!r.ok || !r.data) return { ok: false, added: 0 };
-    let next = subscriptionFrom(sub, r.data, now());
-    replaceSub(gymId, next);
+    const next = subscriptionFrom(sub, r.data, now());
+    const keys = ['status', 'amountCents', 'nextPaymentDate', 'lastChargedDate', 'chargedCount', 'initPoint'];
+    const changed = keys.some(k => next[k] !== sub[k]);
+    if (changed) replaceSub(gymId, next);
     let added = 0;
     const list = await mpRequest(fetchImpl, { path: `/authorized_payments/search?preapproval_id=${encodeURIComponent(sub.preapprovalId)}`, token });
     for (const ap of (list.ok && Array.isArray(list.data?.results) ? list.data.results : [])) {
@@ -121,7 +125,7 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
       if (pay.status !== 'approved' || !pay.id) continue;
       if (recordCharge(gymId, next, { paymentId: pay.id, amount: ap.transaction_amount, dateIso: ap.debit_date || ap.date_created })) added++;
     }
-    return { ok: true, added };
+    return { ok: true, added, changed: changed || added > 0 };
   }
 
   async function syncGym(gym, { all = false } = {}) {
@@ -130,12 +134,14 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
     const current = new Map();
     for (const s of subs(gym.id)) if (s.preapprovalId && s.status !== 'cancelled') current.set(s.id, s);
     const queue = [...current.values()].sort((a, b) => (a.syncedAt || 0) - (b.syncedAt || 0)).slice(0, all ? 200 : SYNC_BATCH);
-    let checked = 0, added = 0, failed = 0;
+    let checked = 0, added = 0, failed = 0, changed = false;
     for (const s of queue) {
       const out = await syncOne(gym.id, token, s);
-      if (out.ok) { checked++; added += out.added; } else failed++;
+      if (out.ok) { checked++; added += out.added; changed = changed || out.changed; } else failed++;
     }
-    saveDb();
+    // Só grava quando o Mercado Pago trouxe algo novo: uma gravação à toa poderia passar por cima
+    // do que outra tela salvou enquanto esta consulta esperava o Mercado Pago.
+    if (changed) saveDb();
     return { ok: true, checked, added, failed, remaining: Math.max(0, current.size - queue.length) };
   }
 
@@ -239,6 +245,34 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
       const out = await syncGym(ctx.gym);
       if (!out.ok) return json(res, 409, { error: 'conecte a conta do Mercado Pago da academia primeiro', code: out.code });
       json(res, 200, out);
+    },
+
+    // Troca o plano de um aluno. Com débito automático ativo ou pausado, o valor muda também no
+    // Mercado Pago (a partir da próxima cobrança); se o Mercado Pago recusar, nada muda aqui.
+    'POST /api/academia/alunos/plano': async (req, res) => {
+      const ctx = staffGuard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      const list = students(ctx.gym.id);
+      const student = list.find(s => s.id === String(body.id || ''));
+      if (!student || student.status === 'CANCELLED') return json(res, 404, { error: 'aluno não encontrado ou cancelado', code: 'not-found' });
+      const planName = typeof body.planName === 'string' ? body.planName.trim() : '';
+      const plan = planName ? (db().gymPlans?.[ctx.gym.id] || []).find(p => p.name === planName && p.active !== false) : null;
+      if (planName && !plan) return json(res, 400, { error: 'escolha um plano ativo', code: 'plan' });
+      const sub = currentSubscription(subs(ctx.gym.id), student.id);
+      const live = sub && sub.preapprovalId && (sub.status === 'authorized' || sub.status === 'paused');
+      if (live && !plan) return json(res, 409, { error: 'cancele o débito automático antes de tirar o plano desse aluno', code: 'live-subscription' });
+      if (live && plan.priceCents !== sub.amountCents) {
+        const token = await tokenFor(ctx.gym.id);
+        if (!token) return json(res, 409, { error: 'conecte a conta do Mercado Pago da academia de novo', code: 'not-connected' });
+        const r = await mpRequest(fetchImpl, { method: 'PUT', path: `/preapproval/${encodeURIComponent(sub.preapprovalId)}`, token, body: { auto_recurring: { transaction_amount: plan.priceCents / 100, currency_id: 'BRL' } } });
+        if (!r.ok) return json(res, 502, { error: 'O Mercado Pago recusou o novo valor. Tente de novo.', code: 'mp' });
+        replaceSub(ctx.gym.id, subscriptionFrom(sub, r.data?.id ? r.data : { ...r.data, auto_recurring: { transaction_amount: plan.priceCents / 100 } }, now()));
+      }
+      db().gymStudents = { ...(db().gymStudents || {}), [ctx.gym.id]: list.map(s => (s.id === student.id ? { ...s, planName, updatedAt: now() } : s)) };
+      saveDb();
+      audit(req, 'academia.aluno.plano', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id} -> ${planName || 'sem plano'}` });
+      json(res, 200, { ok: true, debitUpdated: !!(live && plan && plan.priceCents !== sub.amountCents) });
     },
 
     /* ---------- o próprio aluno, no app ---------- */

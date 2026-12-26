@@ -6,6 +6,7 @@ import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
 import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
+import { formatBRL } from '@/lib/money.ts'
 import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
 
 const EMPTY = { name: '', email: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
@@ -21,6 +22,7 @@ export default function Alunos() {
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [planFor, setPlanFor] = useState<{ id: string; planName: string } | null>(null)
 
   const minor = isMinorBirth(form.birthDate)
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
@@ -63,6 +65,17 @@ export default function Alunos() {
     } catch (err) { setError((err as Error).message) }
   }
 
+  // Troca o plano de quem já está matriculado. Com débito automático ligado, o valor muda também no Mercado Pago.
+  async function savePlan(student: Student, planName: string) {
+    setError(''); setNotice('')
+    try {
+      const r = await post<{ debitUpdated: boolean }>('/api/academia/alunos/plano', { id: student.id, planName })
+      setPlanFor(null)
+      setNotice(r.debitUpdated ? `Plano de ${student.name} trocado. O débito automático passa a cobrar o novo valor a partir da próxima cobrança.` : `Plano de ${student.name} salvo.`)
+      await reload(); await debits.reload()
+    } catch (err) { setError((err as Error).message) }
+  }
+
   // Um código de nova senha (só o gerente): o aluno entra no app com o e-mail, o código e a senha nova.
   async function newPassword(student: Student) {
     if (!window.confirm(`Gerar uma nova senha para ${student.name}? A senha atual para de funcionar e o app dele sai da conta até ele usar o código.`)) return
@@ -98,9 +111,19 @@ export default function Alunos() {
                   {studentActions(s.status).map(([to, label]) => (
                     <button key={to} className={`btn btn-sm ${to === 'CANCELLED' ? 'btn-danger' : ''}`} onClick={() => changeStatus(s, to)}>{label}</button>
                   ))}
+                  {s.status !== 'CANCELLED' && <button className="btn btn-sm" onClick={() => setPlanFor(planFor?.id === s.id ? null : { id: s.id, planName: s.planName || '' })}>Plano</button>}
                   <button className="btn btn-sm" onClick={() => newPassword(s)}>Nova senha</button>
                   <button className="btn btn-sm btn-ghost" onClick={() => editGuardian(s)}>Nascimento</button>
                 </div>
+                {planFor?.id === s.id && (
+                  <div className="actions" style={{ width: '100%', display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <select className="select" aria-label={`Plano de ${s.name}`} value={planFor.planName} onChange={e => setPlanFor({ id: s.id, planName: e.target.value })} style={{ flex: 1 }}>
+                      <option value="">Sem plano</option>
+                      {activePlans.map(p => <option key={p.id} value={p.name}>{p.name} · {formatBRL(p.priceCents)}</option>)}
+                    </select>
+                    <button className="btn btn-sm btn-primary" onClick={() => savePlan(s, planFor.planName)}>Salvar plano</button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

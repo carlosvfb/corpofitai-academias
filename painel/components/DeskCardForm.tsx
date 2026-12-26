@@ -8,7 +8,7 @@ import { formatBRL } from '@/lib/money.ts'
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
 
 type CardFormData = { token?: string }
-type CardForm = { getCardFormData: () => CardFormData; unmount: () => void; submit?: () => void }
+type CardForm = { getCardFormData: () => CardFormData; createCardToken?: () => Promise<CardFormData>; unmount: () => void }
 type MercadoPagoCtor = new (key: string, opts: { locale: string }) => { cardForm: (cfg: unknown) => CardForm }
 declare global { interface Window { MercadoPago?: MercadoPagoCtor } }
 
@@ -38,14 +38,17 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
     loadSdk().then(MP => {
       if (!alive) return
       const mp = new MP(publicKey, { locale: 'pt-BR' })
+      // Os campos seguros são iframes do Mercado Pago: a cor do texto vai pela configuração deles.
+      const css = getComputedStyle(document.documentElement)
+      const style = { color: css.getPropertyValue('--text').trim() || '#f2f5f3', placeholderColor: css.getPropertyValue('--muted').trim() || '#8a938c', fontSize: '15px' }
       formRef.current = mp.cardForm({
         amount: (amountCents / 100).toFixed(2),
         iframe: true,
         form: {
           id: 'mp-desk-form',
-          cardNumber: { id: 'mp-desk__cardNumber', placeholder: '0000 0000 0000 0000' },
-          expirationDate: { id: 'mp-desk__expirationDate', placeholder: 'MM/AA' },
-          securityCode: { id: 'mp-desk__securityCode', placeholder: 'CVV' },
+          cardNumber: { id: 'mp-desk__cardNumber', placeholder: '0000 0000 0000 0000', style },
+          expirationDate: { id: 'mp-desk__expirationDate', placeholder: 'MM/AA', style },
+          securityCode: { id: 'mp-desk__securityCode', placeholder: 'CVV', style },
           cardholderName: { id: 'mp-desk__cardholderName' },
           issuer: { id: 'mp-desk__issuer' },
           installments: { id: 'mp-desk__installments' },
@@ -57,10 +60,16 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
           onSubmit: async (event: Event) => {
             event.preventDefault()
             if (sending.current) return
-            const token = formRef.current?.getCardFormData().token || ''
-            if (!token) { setMessage('Confira os dados do cartão.'); return }
             sending.current = true; setState('sending'); setMessage('')
-            try { await tokenRef.current(token) } catch (e) { setState('ready'); setMessage((e as Error).message) } finally { sending.current = false }
+            try {
+              // O código do cartão vale uma vez só: cada tentativa pede um novo ao Mercado Pago, senão
+              // a segunda tentativa depois de uma recusa reaproveitaria o já usado.
+              const form = formRef.current
+              const fresh = form?.createCardToken ? await form.createCardToken() : form?.getCardFormData()
+              const token = fresh?.token || ''
+              if (!token) throw new Error('Confira os dados do cartão.')
+              await tokenRef.current(token)
+            } catch (e) { setState('ready'); setMessage((e as Error)?.message || 'Confira os dados do cartão.') } finally { sending.current = false }
           }
         }
       })

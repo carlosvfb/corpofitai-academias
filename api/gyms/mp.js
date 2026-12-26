@@ -138,6 +138,19 @@ export async function sellerToken({ conn, key, gymId, cfg, fetchImpl, now }) {
   return { token: r.data.access_token, conn: next };
 }
 
+/* ---------- mensagens ---------- */
+
+/** O motivo de uma recusa do Mercado Pago, em português, para a recepção. */
+export function refusalMessage(data) {
+  const raw = String(data?.message || data?.cause?.[0]?.description || '').slice(0, 200);
+  if (/CC_VAL_433|card validation|Credit card validation/i.test(raw)) {
+    return 'O Mercado Pago não aprovou o cartão. Confira número, validade, código e CPF, ou use outro cartão. O cartão não pode ser do mesmo titular da conta do Mercado Pago que recebe a mensalidade, e precisa aceitar compras online.';
+  }
+  if (/payer_email|email/i.test(raw)) return 'O Mercado Pago recusou o e-mail do aluno. Confira se é um e-mail real e diferente do e-mail da conta da academia.';
+  if (/card_token|token/i.test(raw)) return 'O cartão expirou no formulário. Feche, abra de novo e digite outra vez.';
+  return raw ? `O Mercado Pago recusou: ${raw}` : 'O Mercado Pago recusou o cartão. Tente de novo ou use outro cartão.';
+}
+
 /* ---------- assinaturas ---------- */
 
 export const SUB_STATUSES = ['pending', 'authorized', 'paused', 'cancelled'];

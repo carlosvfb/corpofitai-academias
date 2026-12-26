@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { mpKey, addState, consumeState, connectionFrom, publicConnection, sellerToken, preapprovalBody, recordMpPayment, verifySignature, periodOf, externalRef } from '../gyms/mp.js';
+import { refusalMessage, mpKey, addState, consumeState, connectionFrom, publicConnection, sellerToken, preapprovalBody, recordMpPayment, verifySignature, periodOf, externalRef } from '../gyms/mp.js';
 import { mpRoutes } from '../gyms/mp-routes.js';
 
 const SECRET = 'x'.repeat(40);
@@ -94,13 +94,14 @@ function harness({ responses = {}, role = 'reception' } = {}) {
     return { ok: r.status < 300, status: r.status, text: async () => JSON.stringify(r.body) };
   };
   let user = { id: 'r1', email: 'r@x.com' };
+  const counter = { saves: 0 };
   const routes = mpRoutes({
     json: (res, code, body) => { res.code = code; res.body = body; },
     readBody: async req => req.body, readSession: () => user, isAdmin: () => false, audit: () => {},
-    db: () => state.db, saveDb: () => {}, secret: SECRET, fetchImpl, now: () => NOW,
+    db: () => state.db, saveDb: () => { counter.saves++; }, secret: SECRET, fetchImpl, now: () => NOW,
     env: { MP_APP_ID: 'app', MP_CLIENT_SECRET: 'cs', MP_OAUTH_REDIRECT_URI: 'https://api.test/api/mp/oauth/callback', MP_WEBHOOK_SECRET: '' }
   });
-  return { state, calls, routes, as: u => { user = u; } };
+  return { state, calls, routes, as: u => { user = u; }, get saves() { return counter.saves; } };
 }
 const call = async (h, key, url, body, headers = {}) => { const res = { writeHead() {}, end() {} }; await h.routes[key]({ url, body, headers }, res); return res; };
 
@@ -170,4 +171,48 @@ test('cancel goes to Mercado Pago and the status follows', async () => {
   assert.equal(res.body.student.subscription.status, 'cancelled');
   const bad = await call(h, 'POST /api/academia/assinaturas/acao', '/api/academia/assinaturas/acao?gym=demo', { studentId: 's1', action: 'authorized' });
   assert.equal(bad.code, 400);
+});
+
+test('changing the plan of a student with a live debit updates the amount at Mercado Pago', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized', auto_recurring: { transaction_amount: 129.9 } } },
+    'PUT /preapproval/pre1': { status: 200, body: { id: 'pre1', status: 'authorized', auto_recurring: { transaction_amount: 199.9 } } }
+  } });
+  h.state.db.gymPlans.g1.push({ name: 'Premium', priceCents: 19990, active: true });
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  const res = await call(h, 'POST /api/academia/alunos/plano', '/api/academia/alunos/plano?gym=demo', { id: 's1', planName: 'Premium' });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.debitUpdated, true);
+  assert.equal(h.calls.at(-1).body.auto_recurring.transaction_amount, 199.9);
+  assert.equal(h.state.db.gymStudents.g1[0].planName, 'Premium');
+  assert.equal(h.state.db.gymSubscriptions.g1[0].amountCents, 19990);
+});
+
+test('a student without a debit just gets the plan; an inactive plan or removing it with a live debit is refused', async () => {
+  const h = harness({ responses: { 'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } } } });
+  h.state.db.gymPlans.g1.push({ name: 'Velho', priceCents: 5000, active: false });
+  assert.equal((await call(h, 'POST /api/academia/alunos/plano', '/api/academia/alunos/plano?gym=demo', { id: 's1', planName: 'Velho' })).code, 400);
+  assert.equal((await call(h, 'POST /api/academia/alunos/plano', '/api/academia/alunos/plano?gym=demo', { id: 's1', planName: '' })).code, 200);
+  assert.equal(h.calls.length, 0);
+  h.state.db.gymStudents.g1[0].planName = 'Mensal';
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  assert.equal((await call(h, 'POST /api/academia/alunos/plano', '/api/academia/alunos/plano?gym=demo', { id: 's1', planName: '' })).body.code, 'live-subscription');
+});
+
+test('a sync that brings nothing new does not write the database', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'GET /preapproval/pre1': { status: 200, body: { id: 'pre1', status: 'authorized' } },
+    'GET /authorized_payments/search': { status: 200, body: { results: [] } }
+  } });
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  const res = await call(h, 'POST /api/academia/assinaturas/sincronizar', '/api/academia/assinaturas/sincronizar?gym=demo', {});
+  assert.equal(res.body.checked, 1);
+  assert.equal(h.saves, 1);
+});
+
+test('card refusals are explained in Portuguese', () => {
+  assert.match(refusalMessage({ message: 'CC_VAL_433 Credit card validation has failed' }), /não aprovou o cartão/);
+  assert.match(refusalMessage({ message: 'something else' }), /recusou: something else/);
+  assert.match(refusalMessage(null), /recusou o cartão/);
 });
