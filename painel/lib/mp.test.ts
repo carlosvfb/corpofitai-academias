@@ -6,12 +6,12 @@ const base: StudentDebit = { studentId: 's1', name: 'Ana', email: 'a@x', planNam
 const sub = (status: string, extra = {}) => ({ ...base, subscription: { status, amountCents: 12990, nextPaymentDate: '2027-01-20T12:00:00Z', lastChargedDate: '', chargedCount: 0, initPoint: '', createdAt: 1, syncedAt: 1, ...extra } }) as StudentDebit
 
 test('actions follow the subscription state', () => {
-  assert.deepEqual(debitActions(base), ['card', 'link'])
+  assert.deepEqual(debitActions(base), ['qr', 'card', 'link'])
   assert.deepEqual(debitActions({ ...base, price: 0 }), [])
-  assert.deepEqual(debitActions(sub('pending')), ['card', 'link', 'cancel'])
+  assert.deepEqual(debitActions(sub('pending')), ['qr', 'card', 'link', 'cancel'])
   assert.deepEqual(debitActions(sub('authorized')), ['pause', 'cancel'])
   assert.deepEqual(debitActions(sub('paused')), ['reactivate', 'cancel'])
-  assert.deepEqual(debitActions(sub('cancelled')), ['card', 'link'])
+  assert.deepEqual(debitActions(sub('cancelled')), ['qr', 'card', 'link'])
 })
 
 test('the line shows the next charge only when active', () => {
