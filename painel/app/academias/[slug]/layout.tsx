@@ -24,7 +24,8 @@ export default async function GymLayout({ children, params }: { children: React.
     { href: `${base}/planos`, label: 'Planos' },
     { href: `${base}/equipamentos`, label: 'Equipamentos' },
     { href: `${base}/contrato`, label: 'Contrato' },
-    { href: `${base}/equipe`, label: 'Equipe' }
+    // A equipe é coisa do gerente: a recepção não vê nem convida ninguém.
+    ...(gym.role === 'reception' ? [] : [{ href: `${base}/equipe`, label: 'Equipe' }])
   ]
 
   return (

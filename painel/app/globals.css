@@ -288,3 +288,6 @@ form .hint { margin: 8px 0 0; font-size: 12px; line-height: 1.45; color: var(--m
 .overlay .card { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
 .mp-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .mp-bar .grow { flex: 1; min-width: 200px; }
+
+/* Um botão que parece link ("Já tenho senha: entrar"). */
+.linklike { background: none; border: 0; padding: 0; color: var(--text); border-bottom: 1px solid var(--line-2); cursor: pointer; font: inherit; }

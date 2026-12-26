@@ -1521,6 +1521,7 @@ paths:
                 code: { type: string, description: Invite code (INVITE_ONLY only). }
                 email: { type: string, maxLength: 254, description: Optional sign-in e-mail. }
                 gym: { type: string, description: "A gym's address, sent by that gym's own app: then only an e-mail its reception registered for a student who is not cancelled may sign up." }
+                panel: { type: boolean, description: "First access from the gym panel: then only an e-mail a gym invited as manager or reception may sign up (and gets that role)." }
             example: { name: "Ada", password: "correct horse battery staple", code: "3F9C21A07B54D688" }
       responses:
         '200':
@@ -1549,13 +1550,16 @@ paths:
         '403':
           description: >-
             `invite`: invite-only and the code is missing, used or revoked; or `not-student`: sent
-            with `gym`, and the e-mail is not one of that gym's students (or the gym is paused).
+            with `gym`, and the e-mail is not one of that gym's students (or the gym is paused); or
+            `not-invited`: sent with `panel: true` (first access from the gym panel), and no gym that
+            is not paused invited this e-mail as manager or reception.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
               examples:
                 invite: { value: { error: "a valid invite code is required", code: "invite" } }
                 gym: { value: { error: "Este e-mail não está cadastrado como aluno desta academia.", code: "not-student" } }
+                panel: { value: { error: "Este e-mail não foi convidado para a equipe de nenhuma academia.", code: "not-invited" } }
         '409':
           description: >-
             `name-taken` (see NameTaken) or `email-taken`: the e-mail is in use by another

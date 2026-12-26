@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import FirstAccessForm from '@/components/FirstAccessForm.tsx'
 
 type Props = { kind: 'academias' | 'admin' }
 
@@ -12,7 +13,7 @@ const COPY = {
     accent: 'var(--volt)',
     eyebrow: 'Área da academia',
     headline: <>Bom treino<br />começa na <em>recepção.</em></>,
-    lede: 'Entre com a conta que o gerente cadastrou na equipe. É a mesma conta do app, com nome ou e-mail e senha.',
+    lede: 'Entre com a conta que o gerente cadastrou na equipe. Primeira vez? Toque em Primeiro acesso e crie sua senha com o e-mail do convite.',
     title: 'Entrar',
     other: { href: '/login/admin', label: 'Sou administrador CorpoFit' }
   },
@@ -33,6 +34,7 @@ export default function LoginScreen({ kind }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [first, setFirst] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -65,6 +67,7 @@ export default function LoginScreen({ kind }: Props) {
         <div className="ticker"><span className="chip">Conexão protegida · sessão só neste navegador</span></div>
       </section>
       <section className="gate-form">
+        {first && kind === 'academias' ? <FirstAccessForm onBack={() => setFirst(false)} /> : (
         <form className="card-login" onSubmit={submit}>
           <p className="eyebrow">{copy.eyebrow}</p>
           <h2 className="display">{copy.title}</h2>
@@ -81,8 +84,10 @@ export default function LoginScreen({ kind }: Props) {
               value={password} onChange={e => setPassword(e.target.value)} />
           </div>
           <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+          {kind === 'academias' && <button type="button" className="btn btn-block" style={{ marginTop: 10 }} onClick={() => setFirst(true)}>Primeiro acesso</button>}
           <p className="switch"><Link href={copy.other.href}>{copy.other.label}</Link></p>
         </form>
+        )}
       </section>
     </main>
   )

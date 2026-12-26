@@ -40,3 +40,17 @@ test('the manager resets only the account with the student e-mail, never a staff
   assert.equal(studentResetTarget(args('s4')).code, 'staff-account');
   assert.equal(studentResetTarget(args('nope')).code, 'not-found');
 });
+
+test('the panel first access is only for someone a gym invited as manager or reception', async () => {
+  const { panelSignupAllowed } = await import('../gyms/signup-gate.js');
+  const norm = e => String(e).trim().toLowerCase();
+  const db = { gyms: [
+    { id: 'g1', slug: 'a', staffInvites: [{ email: 'Rec@x.com', role: 'reception' }, { email: 'prof@x.com', role: 'professor' }] },
+    { id: 'g2', slug: 'b', status: 'paused', staffInvites: [{ email: 'man@x.com', role: 'manager' }] }
+  ] };
+  assert.equal(panelSignupAllowed(db, 'rec@x.com', norm), true);
+  assert.equal(panelSignupAllowed(db, 'prof@x.com', norm), false);
+  assert.equal(panelSignupAllowed(db, 'man@x.com', norm), false);
+  assert.equal(panelSignupAllowed(db, 'other@x.com', norm), false);
+  assert.equal(panelSignupAllowed(db, '', norm), false);
+});

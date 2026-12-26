@@ -61,9 +61,9 @@ import { healthAllowed } from './gyms/contract.js';
 import { eraseRoutes } from './gyms/erase-routes.js';
 import { mpRoutes } from './gyms/mp-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
-import { claimStaffInvites, gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
+import { claimStaffInvites, gymSignupAllowed, panelSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
 import { PROFESSOR_SCOPES, SOURCE as GYM_TRAINER_SOURCE, gymTrainerSnapshot } from './gyms/trainers-bridge.js';
-import { staffRole } from './gyms/access.js';
+import { staffRole, PANEL_ROLES } from './gyms/access.js';
 import { myGymsRoutes } from './gyms/my-gyms.js';
 import { brandRoutes } from './gyms/brand.js';
 import { apkBuildRoutes } from './gyms/apk-build.js';
@@ -1843,6 +1843,14 @@ const passwordRoutes = {
     // First access from a gym's own app (body.gym): only an active student of that gym, by the
     // e-mail its reception registered, may make an account there (gyms/signup-gate.js).
     const gymSlug = text(body.gym).trim();
+    // First access from the gym panel (body.panel): only someone a gym invited as manager or
+    // reception, by that e-mail (gyms/signup-gate.js). The invite becomes their role below.
+    if (body.panel === true && !gymSlug && !panelSignupAllowed(db, email, normalizeEmail, PANEL_ROLES)) {
+      if (addressPaused(req, res, 'signup')) return;
+      strikeAddress(req, 'signup');
+      audit(req, 'auth.register.denied', { ok: false, name, msg: 'not-invited panel' });
+      return json(res, 403, { error: 'Este e-mail não foi convidado para a equipe de nenhuma academia.', code: 'not-invited' });
+    }
     if (gymSlug && !gymSignupAllowed(db, gymSlug, email, normalizeEmail)) {
       if (addressPaused(req, res, 'signup')) return;
       strikeAddress(req, 'signup');

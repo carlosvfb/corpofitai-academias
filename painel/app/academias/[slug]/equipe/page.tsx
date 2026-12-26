@@ -3,13 +3,14 @@
 // nos gerentes. Quem ainda não tem conta fica como convite: faz o primeiro acesso pelo app da
 // academia com esse e-mail e já entra com a função. O professor monta os treinos dos alunos pelo app.
 import { useState, type FormEvent } from 'react'
+import { inviteHowTo, pendingInviteLine } from '@/lib/staff-invite.ts'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { ROLE, canManage } from '@/lib/labels.ts'
 import type { StaffInvite, StaffRow } from '@/lib/types.ts'
 
 const ROLE_HINT: Record<string, string> = {
-  reception: 'Cadastra alunos, registra mensalidades e libera a catraca pelo painel.',
+  reception: 'Entra pelo painel (Primeiro acesso em /login/academias): cadastra alunos e o cartão da mensalidade, troca planos, acompanha as mensalidades e libera a catraca. Não registra pagamento à mão nem ativa aluno.',
   professor: 'Trabalha pelo app: vê todos os alunos da academia, monta e edita os treinos e as rotinas de cada um, com a biblioteca de exercícios. Não entra no painel e não é cadastrado como aluno.',
   manager: 'Tudo da recepção, mais a equipe, os planos e os equipamentos.'
 }
@@ -35,7 +36,7 @@ export default function Equipe() {
     try {
       const r = await post<{ staff?: StaffRow; invite?: StaffInvite }>('/api/academia/equipe', { email, role: newRole })
       if (r.staff) setNotice(`${r.staff.name} agora é ${ROLE[r.staff.role] || r.staff.role}.`)
-      else if (r.invite) setNotice(`Convite feito. Peça para ${r.invite.email} instalar o app da academia, tocar em "Primeiro acesso" e usar esse e-mail: já entra como ${ROLE[r.invite.role] || r.invite.role}.`)
+      else if (r.invite) setNotice(inviteHowTo(r.invite.role, r.invite.email, ROLE[r.invite.role] || r.invite.role, window.location.origin))
       setEmail('')
       await reload()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
@@ -72,7 +73,7 @@ export default function Equipe() {
             ))}
             {invites.map(inv => (
               <li key={inv.email} className="row">
-                <div className="grow"><strong>{inv.email}</strong><div className="muted small">Convite: ainda não fez o primeiro acesso no app</div></div>
+                <div className="grow"><strong>{inv.email}</strong><div className="muted small">{pendingInviteLine(inv.role)}</div></div>
                 <span className="badge">{ROLE[inv.role] || inv.role}</span>
                 {canRemove(inv.role) && <button className="btn btn-sm btn-danger" onClick={() => cancelInvite(inv)}>Cancelar</button>}
               </li>
@@ -94,7 +95,7 @@ export default function Equipe() {
                 <p className="hint">{ROLE_HINT[newRole]}</p>
               </div>
               <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Salvando…' : 'Adicionar à equipe'}</button>
-              <p className="hint">Se a pessoa ainda não tem conta, fica um convite: ela faz o primeiro acesso pelo app da academia com esse e-mail.</p>
+              <p className="hint">Se a pessoa ainda não tem conta, fica um convite: recepção e gerente fazem o primeiro acesso no painel (/login/academias), o professor no app da academia, sempre com esse e-mail.</p>
             </form>
           </section>
         )}

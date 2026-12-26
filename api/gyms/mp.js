@@ -97,14 +97,14 @@ export function publicConnection(conn, now) {
 /* ---------- REST ---------- */
 
 /** Chamada ao Mercado Pago: { ok, status, data }. Nunca lança por resposta de erro. */
-export async function mpRequest(fetchImpl, { method = 'GET', path, token, body, form }) {
+export async function mpRequest(fetchImpl, { method = 'GET', path, token, body, form, headers = {} }) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetchImpl(MP_API + path, {
       method,
       signal: ctrl.signal,
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'Content-Type': 'application/json', Accept: 'application/json', ...headers },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       ...(form !== undefined ? { body: JSON.stringify(form) } : {})
     });
@@ -141,6 +141,36 @@ export async function sellerToken({ conn, key, gymId, cfg, fetchImpl, now }) {
 /* ---------- mensagens ---------- */
 
 /** O motivo de uma recusa do Mercado Pago, em português, para a recepção. */
+/* O /preapproval só devolve CC_VAL_433. O motivo real fica no pagamento de validação que o Mercado
+ * Pago cria na conta da academia com a nossa external_reference (status_detail). */
+const REJECTIONS = {
+  cc_rejected_high_risk: 'O antifraude do Mercado Pago recusou o cartão. Tente outro cartão, de preferência de um banco grande, ou peça para o aluno pagar a mensalidade na recepção.',
+  cc_rejected_insufficient_amount: 'O cartão não tem limite para a mensalidade. Use outro cartão.',
+  cc_rejected_call_for_authorize: 'O banco do cartão pediu autorização. O titular precisa ligar para o banco e liberar a compra, depois digite o cartão de novo.',
+  cc_rejected_bad_filled_security_code: 'O código de segurança do cartão está errado. Digite o cartão de novo.',
+  cc_rejected_bad_filled_date: 'A validade do cartão está errada. Digite o cartão de novo.',
+  cc_rejected_bad_filled_card_number: 'O número do cartão está errado. Digite o cartão de novo.',
+  cc_rejected_bad_filled_other: 'Algum dado do cartão está errado. Confira o nome e o CPF do titular e digite de novo.',
+  cc_rejected_card_disabled: 'O cartão está bloqueado ou não foi ativado. O titular precisa ativar com o banco.',
+  cc_rejected_blacklist: 'O Mercado Pago não aceita este cartão. Use outro cartão.',
+  cc_rejected_max_attempts: 'Foram tentativas demais com este cartão. Espere algumas horas ou use outro cartão.',
+  cc_rejected_duplicated_payment: 'O Mercado Pago achou que é uma cobrança repetida. Espere alguns minutos e tente de novo.',
+  cc_rejected_card_type_not_allowed: 'Este tipo de cartão não aceita débito automático. Use um cartão de crédito.',
+  cc_rejected_other_reason: 'O banco recusou o cartão sem dar motivo. O titular pode perguntar ao banco, ou use outro cartão.',
+  cc_rejected_card_error: 'O cartão não pôde ser processado. Use outro cartão.'
+};
+
+/** A mensagem para o status_detail de uma recusa, ou '' quando não conhecemos o código. */
+export const rejectionMessage = detail => REJECTIONS[String(detail || '')] || '';
+
+/** O pagamento de validação de uma assinatura recusada: { status, statusDetail } ou null. */
+export async function findValidationRejection(fetchImpl, token, externalReference) {
+  const q = new URLSearchParams({ external_reference: externalReference, sort: 'date_created', criteria: 'desc', limit: '5' });
+  const r = await mpRequest(fetchImpl, { path: `/v1/payments/search?${q}`, token });
+  const p = r.ok && Array.isArray(r.data?.results) ? r.data.results[0] : null;
+  return p ? { status: String(p.status || ''), statusDetail: String(p.status_detail || '') } : null;
+}
+
 export function refusalMessage(data) {
   const raw = String(data?.message || data?.cause?.[0]?.description || '').slice(0, 200);
   if (/CC_VAL_433|card validation|Credit card validation/i.test(raw)) {

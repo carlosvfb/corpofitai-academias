@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { refusalMessage, mpKey, addState, consumeState, connectionFrom, publicConnection, sellerToken, preapprovalBody, recordMpPayment, verifySignature, periodOf, externalRef } from '../gyms/mp.js';
+import { rejectionMessage, refusalMessage, mpKey, addState, consumeState, connectionFrom, publicConnection, sellerToken, preapprovalBody, recordMpPayment, verifySignature, periodOf, externalRef } from '../gyms/mp.js';
 import { mpRoutes } from '../gyms/mp-routes.js';
 
 const SECRET = 'x'.repeat(40);
@@ -88,7 +88,7 @@ function harness({ responses = {}, role = 'reception' } = {}) {
   state.db.gymMp = { g1: connectionFrom({ access_token: 'APP_USR-seller', user_id: 555, public_key: 'APP_USR-pub', expires_in: 15552000 }, { key, gymId: 'g1', now: NOW }) };
   const calls = [];
   const fetchImpl = async (url, o = {}) => {
-    calls.push({ url, method: o.method || 'GET', body: o.body ? JSON.parse(o.body) : null, auth: o.headers?.Authorization });
+    calls.push({ url, method: o.method || 'GET', body: o.body ? JSON.parse(o.body) : null, auth: o.headers?.Authorization, session: o.headers?.['X-meli-session-id'] });
     const k = `${o.method || 'GET'} ${url.replace('https://api.mercadopago.com', '').split('?')[0]}`;
     const r = responses[k] || { status: 404, body: {} };
     return { ok: r.status < 300, status: r.status, text: async () => JSON.stringify(r.body) };
@@ -255,4 +255,44 @@ test('a student without a debit is simply cancelled', async () => {
   assert.equal(res.body.debitCancelled, false);
   assert.equal(h.calls.length, 0);
   assert.equal(h.state.db.gymStudents.g1[0].status, 'CANCELLED');
+});
+
+test('a refused card shows the real reason from the validation payment Mercado Pago made', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 400, body: { message: 'CC_VAL_433 Credit card validation has failed', status: 400 } },
+    'GET /v1/payments/search': { status: 200, body: { results: [{ id: 9, status: 'rejected', status_detail: 'cc_rejected_high_risk' }] } }
+  } });
+  const res = await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  assert.equal(res.code, 502);
+  assert.match(res.body.error, /antifraude/);
+  const search = h.calls.find(x => x.url.includes('/v1/payments/search'));
+  const ref = h.calls[0].body.external_reference;
+  assert.ok(search.url.includes('external_reference=' + encodeURIComponent(ref)));
+  assert.equal(search.auth, 'Bearer APP_USR-seller');
+});
+
+test('without a validation payment the refusal keeps the general message', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 400, body: { message: 'CC_VAL_433 Credit card validation has failed' } },
+    'GET /v1/payments/search': { status: 200, body: { results: [] } }
+  } });
+  const res = await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  assert.match(res.body.error, /não aprovou o cartão/);
+});
+
+test('the device id from the panel goes to Mercado Pago as X-meli-session-id, a bad one is dropped', async () => {
+  const ok = { 'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } } };
+  const h = harness({ responses: ok });
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', deviceId: 'armor.abc123def456' });
+  assert.equal(h.calls[0].session, 'armor.abc123def456');
+  const h2 = harness({ responses: ok });
+  await call(h2, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', deviceId: 'bad id<script>' });
+  assert.equal(h2.calls[0].session, undefined);
+});
+
+test('each rejection code of the card has its own message', () => {
+  assert.match(rejectionMessage('cc_rejected_insufficient_amount'), /limite/);
+  assert.match(rejectionMessage('cc_rejected_call_for_authorize'), /banco/);
+  assert.match(rejectionMessage('cc_rejected_bad_filled_security_code'), /código de segurança/);
+  assert.equal(rejectionMessage('nothing_known'), '');
 });

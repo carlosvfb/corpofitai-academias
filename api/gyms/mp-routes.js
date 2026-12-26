@@ -14,8 +14,7 @@ import { currentPeriodUtc, statusAfterPayment } from './access-control.js';
 import { setStatus } from './students.js';
 import {
   mpConfig, mpKey, buildAuthUrl, addState, consumeState, connectionFrom, publicConnection, mpRequest, exchangeCode,
-  sellerToken, refusalMessage, externalRef, preapprovalBody, subscriptionFrom, currentSubscription, recordMpPayment, verifySignature, readNotification
-} from './mp.js';
+  sellerToken, refusalMessage, externalRef, preapprovalBody, subscriptionFrom, currentSubscription, recordMpPayment, verifySignature, readNotification, findValidationRejection, rejectionMessage } from './mp.js';
 
 // Quantas assinaturas uma sincronização consulta por vez (as que estão há mais tempo sem consulta).
 const SYNC_BATCH = 25;
@@ -72,7 +71,7 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
   };
 
   /** Cria a assinatura do aluno no Mercado Pago (ou devolve a pendente que já existe). */
-  async function createFor(gym, student, by, { cardTokenId = '' } = {}) {
+  async function createFor(gym, student, by, { cardTokenId = '', deviceId = '' } = {}) {
     if (!student || student.status === 'CANCELLED') return { code: 404, error: 'aluno não encontrado ou cancelado', err: 'not-found' };
     const existing = currentSubscription(subs(gym.id), student.id);
     if (existing && existing.status === 'authorized') return { code: 409, error: 'esse aluno já tem débito automático ativo', err: 'active' };
@@ -85,12 +84,15 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
     let body;
     try { body = preapprovalBody({ gym, student, ...price, externalReference, cardTokenId, backUrl: `${apiOrigin()}/api/mp/assinatura/retorno?gym=${encodeURIComponent(gym.slug)}` }); }
     catch (e) { return { code: 400, error: e.message, err: e.code || 'invalid' }; }
-    const r = await mpRequest(fetchImpl, { method: 'POST', path: '/preapproval', token, body });
+    // O Device ID do navegador da recepção (security.js do Mercado Pago) vai para o antifraude.
+    const r = await mpRequest(fetchImpl, { method: 'POST', path: '/preapproval', token, body, headers: deviceId ? { 'X-meli-session-id': deviceId } : {} });
     if (!r.ok || !r.data?.id) {
       // Só o código e a explicação do Mercado Pago (nunca o token do cartão nem dados do aluno).
       const cause = Array.isArray(r.data?.cause) ? r.data.cause.map(x => `${x.code || ''}:${x.description || ''}`).join(' | ').slice(0, 300) : '';
-      console.error('mercadopago: preapproval create failed', gym.slug, r.status, r.data?.message || r.error || '', r.data?.error || '', cause, cardTokenId ? 'desk' : 'link');
-      return { code: 502, error: r.status >= 400 && r.status < 500 ? refusalMessage(r.data) : 'O Mercado Pago não respondeu. Tente de novo.', err: 'mp' };
+      const validation = cardTokenId && r.status >= 400 && r.status < 500 ? await findValidationRejection(fetchImpl, token, externalReference) : null;
+      console.error('mercadopago: preapproval create failed', gym.slug, r.status, r.data?.message || r.error || '', r.data?.error || '', cause, cardTokenId ? 'desk' : 'link', deviceId ? 'device' : 'no-device', validation ? `validation=${validation.status}/${validation.statusDetail}` : 'validation=none');
+      const real = rejectionMessage(validation?.statusDetail);
+      return { code: 502, error: r.status >= 400 && r.status < 500 ? (real || refusalMessage(r.data)) : 'O Mercado Pago não respondeu. Tente de novo.', err: 'mp' };
     }
     const at = now();
     const sub = subscriptionFrom({ id: newId('sub_'), studentId: student.id, externalReference, createdAt: at, createdBy: by, via: cardTokenId ? 'desk' : 'link' }, r.data, at);
@@ -221,7 +223,8 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
       // O token do cartão vem dos campos seguros do Mercado Pago: uso único, nunca guardado nem logado.
       const cardTokenId = typeof body.cardToken === 'string' && /^[A-Za-z0-9_-]{8,128}$/.test(body.cardToken) ? body.cardToken : '';
       if (body.cardToken !== undefined && !cardTokenId) return json(res, 400, { error: 'cartão inválido, digite de novo', code: 'card' });
-      const out = await createFor(ctx.gym, student, ctx.user.id, { cardTokenId });
+      const deviceId = typeof body.deviceId === 'string' && /^[A-Za-z0-9_.:-]{8,128}$/.test(body.deviceId) ? body.deviceId : '';
+      const out = await createFor(ctx.gym, student, ctx.user.id, { cardTokenId, deviceId });
       if (out.code !== 200) return json(res, out.code, { error: out.error, code: out.err });
       audit(req, 'academia.assinatura.criar', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id}` });
       json(res, 200, { ok: true, status: out.sub.status, initPoint: out.sub.status === 'pending' ? out.sub.initPoint : '', student: view(ctx.gym.id, student) });

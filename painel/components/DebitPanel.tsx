@@ -79,8 +79,8 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
       await onChanged()
     } catch (e) { onError((e as Error).message) }
   }
-  const onToken = async (cardToken: string) => {
-    const r = await post<{ status: string }>('/api/academia/assinaturas', { studentId: debit.studentId, cardToken })
+  const onToken = async (cardToken: string, deviceId: string) => {
+    const r = await post<{ status: string }>('/api/academia/assinaturas', { studentId: debit.studentId, cardToken, deviceId })
     setOpen(false)
     onNotice(r.status === 'authorized' ? `Débito automático de ${debit.name} ativado.` : `O Mercado Pago ainda está confirmando o cartão de ${debit.name}. Toque em Atualizar pagamentos em instantes.`)
     await onChanged()

@@ -6,11 +6,14 @@ import { useEffect, useRef, useState } from 'react'
 import { formatBRL } from '@/lib/money.ts'
 
 const SDK_URL = 'https://sdk.mercadopago.com/js/v2'
+// O script de segurança do Mercado Pago gera o Device ID do navegador (MP_DEVICE_SESSION_ID). Sem ele
+// o antifraude recusa muitos cartões na validação da assinatura (CC_VAL_433).
+const SECURITY_URL = 'https://www.mercadopago.com/v2/security.js'
 
 type CardFormData = { token?: string }
 type CardForm = { getCardFormData: () => CardFormData; createCardToken?: () => Promise<CardFormData>; unmount: () => void }
 type MercadoPagoCtor = new (key: string, opts: { locale: string }) => { cardForm: (cfg: unknown) => CardForm }
-declare global { interface Window { MercadoPago?: MercadoPagoCtor } }
+declare global { interface Window { MercadoPago?: MercadoPagoCtor; MP_DEVICE_SESSION_ID?: string } }
 
 function loadSdk(): Promise<MercadoPagoCtor> {
   if (window.MercadoPago) return Promise.resolve(window.MercadoPago)
@@ -23,7 +26,20 @@ function loadSdk(): Promise<MercadoPagoCtor> {
   })
 }
 
-type Props = { publicKey: string; amountCents: number; studentName: string; onToken: (token: string) => Promise<void>; onCancel: () => void }
+function loadSecurity() {
+  if (document.querySelector(`script[src="${SECURITY_URL}"]`)) return
+  const s = Object.assign(document.createElement('script'), { src: SECURITY_URL, async: true })
+  s.setAttribute('view', 'checkout')
+  document.head.appendChild(s)
+}
+
+/** O Device ID, esperando um pouco se o script de segurança ainda está carregando. */
+async function deviceId(): Promise<string> {
+  for (let i = 0; i < 20 && !window.MP_DEVICE_SESSION_ID; i++) await new Promise(r => setTimeout(r, 100))
+  return window.MP_DEVICE_SESSION_ID || ''
+}
+
+type Props = { publicKey: string; amountCents: number; studentName: string; onToken: (token: string, deviceId: string) => Promise<void>; onCancel: () => void }
 
 export default function DeskCardForm({ publicKey, amountCents, studentName, onToken, onCancel }: Props) {
   const formRef = useRef<CardForm | null>(null)
@@ -37,6 +53,7 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
 
   useEffect(() => {
     let alive = true
+    loadSecurity()
     loadSdk().then(MP => {
       if (!alive) return
       const mp = new MP(publicKey, { locale: 'pt-BR' })
@@ -70,7 +87,7 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
               const fresh = form?.createCardToken ? await form.createCardToken() : form?.getCardFormData()
               const token = fresh?.token || ''
               if (!token) throw new Error('Confira os dados do cartão.')
-              await tokenRef.current(token)
+              await tokenRef.current(token, await deviceId())
             } catch (e) {
               setMessage(`${(e as Error)?.message || 'Confira os dados do cartão.'} Digite o cartão de novo.`)
               setState('loading')

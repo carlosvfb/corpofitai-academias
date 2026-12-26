@@ -12,6 +12,17 @@ export function gymSignupAllowed(db, gymSlug, email, normalizeEmail) {
   return (db.gymStudents?.[gym.id] || []).some(s => s.status !== 'CANCELLED' && normalizeEmail(s.email || '') === email);
 }
 
+/**
+ * Primeiro acesso pelo painel (/login/academias): só cria conta quem uma academia não pausada
+ * convidou para a equipe com uma função de painel (gerente ou recepção) e ainda não tinha conta.
+ * O professor faz o primeiro acesso pelo app da academia.
+ */
+export function panelSignupAllowed(db, email, normalizeEmail, panelRoles = ['manager', 'reception']) {
+  if (!email) return false;
+  return (db?.gyms || []).some(g => g.status !== 'paused'
+    && (g.staffInvites || []).some(i => panelRoles.includes(i.role) && normalizeEmail(i.email || '') === email));
+}
+
 /** As academias com os convites de equipe deste e-mail virados em funções da conta nova. */
 export function claimStaffInvites(gyms, user, normalizeEmail) {
   const email = normalizeEmail(user?.email || '');
