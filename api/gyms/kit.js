@@ -97,9 +97,30 @@ export function cleanKit(input) {
   return { equipment: pick(input?.equipment, EQ_IDS), machines: pick(input?.machines, MK_IDS) };
 }
 
+/* Números das máquinas: o que está pintado ou colado em cada aparelho ("34"), para o app dizer ao
+ * aluno qual máquina usar. { 'leg-press': ['34', '35'], cable: ['12'] }: só itens marcados no kit,
+ * códigos curtos (letras, números e hífen), cada um uma vez, em ordem. */
+const NUMBER_RE = /^[A-Za-z0-9-]{1,8}$/;
+const MAX_NUMBERS = 40;
+const byNumber = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true });
+
+export function cleanNumbers(input, kit) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const marked = new Set([...(kit?.equipment || []), ...(kit?.machines || [])]);
+  const out = {};
+  for (const id of [...EQ_IDS, ...MK_IDS]) {
+    if (!marked.has(id) || !Array.isArray(input[id])) continue;
+    const list = [...new Set(input[id].filter(v => typeof v === 'string').map(v => v.trim().toUpperCase()).filter(v => NUMBER_RE.test(v)))].sort(byNumber).slice(0, MAX_NUMBERS);
+    if (list.length) out[id] = list;
+  }
+  return out;
+}
+
 /** O kit salvo de uma academia, ou null quando o gerente ainda não marcou nada (sem filtro). */
 export function kitOf(gym) {
   if (!gym?.kit) return null;
   const kit = cleanKit(gym.kit);
-  return kit.equipment.length || kit.machines.length ? kit : null;
+  if (!kit.equipment.length && !kit.machines.length) return null;
+  const numbers = cleanNumbers(gym.kit.numbers, kit);
+  return Object.keys(numbers).length ? { ...kit, numbers } : kit;
 }

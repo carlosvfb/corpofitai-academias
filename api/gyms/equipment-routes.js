@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { canManageGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
 import { parseEquipment, addEquipment, setEquipmentStatus } from './equipment.js';
-import { KIT_EQUIPMENT, KIT_MACHINES, KIT_GROUPS, cleanKit, kitOf } from './kit.js';
+import { KIT_EQUIPMENT, KIT_MACHINES, KIT_GROUPS, cleanKit, cleanNumbers, kitOf } from './kit.js';
 
 export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
   const gymFor = req => {
@@ -68,13 +68,28 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
       });
     },
 
+    // Os números das máquinas (o que está colado em cada aparelho). Só o gerente salva.
+    'POST /api/academia/kit/numeros': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      if (!isGymManager({ user: ctx.user, gym: ctx.gym, isAdmin })) return json(res, 403, { error: 'só o gerente muda os números das máquinas', code: 'forbidden' });
+      const kit = cleanKit(ctx.gym.kit || {});
+      const numbers = cleanNumbers((await readBody(req) || {}).numbers, kit);
+      db().gyms = db().gyms.map(g => (g.id === ctx.gym.id ? { ...g, kit: { ...(g.kit || {}), ...kit, numbers, updatedAt: now() } } : g));
+      saveDb();
+      audit(req, 'academia.kit.numeros', { user: ctx.user, msg: `${ctx.gym.slug}: ${Object.values(numbers).flat().length} números` });
+      json(res, 200, { ok: true, numbers });
+    },
+
     // Só o gerente salva. Nada marcado = sem filtro: o app mostra todos os exercícios.
     'POST /api/academia/kit': async (req, res) => {
       const ctx = guard(req, res);
       if (!ctx) return;
       if (!isGymManager({ user: ctx.user, gym: ctx.gym, isAdmin })) return json(res, 403, { error: 'só o gerente muda os equipamentos', code: 'forbidden' });
       const kit = cleanKit(await readBody(req) || {});
-      db().gyms = db().gyms.map(g => (g.id === ctx.gym.id ? { ...g, kit: { ...kit, updatedAt: now() } } : g));
+      // Os números das máquinas continuam (só os dos itens que seguem marcados).
+      const numbers = cleanNumbers(ctx.gym.kit?.numbers, kit);
+      db().gyms = db().gyms.map(g => (g.id === ctx.gym.id ? { ...g, kit: { ...kit, ...(Object.keys(numbers).length ? { numbers } : {}), updatedAt: now() } } : g));
       saveDb();
       audit(req, 'academia.kit', { user: ctx.user, msg: `${ctx.gym.slug}: ${kit.equipment.length} equipamentos, ${kit.machines.length} máquinas` });
       json(res, 200, { ok: true, kit });

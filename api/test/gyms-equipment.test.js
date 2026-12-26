@@ -110,3 +110,26 @@ test('reception can read the kit but not change it', async () => {
   await h.routes['GET /api/academia/kit']({ url: '/api/academia/kit?gym=alfa' }, read);
   assert.equal(read.code, 200);
 });
+
+test('machine numbers keep only marked items, short codes, once each, in number order', async () => {
+  const { cleanNumbers } = await import('../gyms/kit.js');
+  const kit = { equipment: ['cable'], machines: ['leg-press'] };
+  assert.deepEqual(cleanNumbers({ 'leg-press': ['35', ' 34 ', '34', 'x'.repeat(20), '<b>'], cable: ['12'], 'leg-curl': ['9'], teleporter: ['1'] }, kit),
+    { 'leg-press': ['34', '35'], cable: ['12'] });
+  assert.deepEqual(cleanNumbers('junk', kit), {});
+  assert.deepEqual(kitOf({ kit: { ...kit, numbers: { 'leg-press': ['34'] } } }), { ...kit, numbers: { 'leg-press': ['34'] } });
+});
+
+test('the manager saves machine numbers, saving the kit keeps them, and the app gets them', async () => {
+  const h = harness({ id: 'gerente' });
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['cable'], machines: ['leg-press'] } }, {});
+  const nums = {};
+  await h.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers: { 'leg-press': ['34', '35'], cable: ['12'] } } }, nums);
+  assert.equal(nums.code, 200);
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['cable', 'bench'], machines: ['leg-press'] } }, {});
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit.numbers, { 'leg-press': ['34', '35'], cable: ['12'] });
+  const rec = harness({ id: 'rec' });
+  const denied = {};
+  await rec.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers: {} } }, denied);
+  assert.equal(denied.code, 403);
+});

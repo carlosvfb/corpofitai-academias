@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import KitCard from '@/components/KitCard.tsx'
+import MachineNumbersCard from '@/components/MachineNumbersCard.tsx'
 import { EQUIPMENT_STATUS, canManage } from '@/lib/labels.ts'
 import type { Equipment } from '@/lib/types.ts'
 
@@ -43,6 +44,7 @@ export default function Equipamentos() {
       <PageHead eyebrow={name} title="Equipamentos" />
       <Notices error={error} notice={notice} />
       <KitCard manager={manager} />
+      <MachineNumbersCard manager={manager} />
       <h2 className="display" style={{ margin: '28px 0 12px' }}>Aparelhos e manutenção</h2>
       <div className="stats">
         <Stat label="Funcionando" value={count('OK')} />

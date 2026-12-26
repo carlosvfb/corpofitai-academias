@@ -1,4 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { machineNumbersOf, machineNumberLabel } from '../lib/machine-number.js'
+import { appBrand } from '../lib/app-brand.js'
 import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders.js'
 import SwipeCards from '../components/SwipeCards.jsx'
 import SwipeRow from '../components/SwipeRow.jsx'
@@ -360,6 +362,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   const gymNote = gymNoteFor(S, entry.id)
   // An exercise kept per gym (#988): which gym (and brand) its numbers come from today.
   const splitTag = splitLabel(S, entry.id, S.active?.gym?.name)
+  // Gym apps: the numbered machine to use (the label the gym stuck on it), from the panel.
+  const machineTag = machineNumberLabel(machineNumbersOf(ex, appBrand()))
   // Only worth surfacing while there is still work left: once the exercise is finished, a note
   // telling you what to do in it is behind you, and the block is already long.
   const pinnedNote = entry.sets.some(s => !s.done) ? pinnedNoteFor(S, entry.id) : null
@@ -1012,6 +1016,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       {tempoNow && <TempoTag tempo={tempoNow} onClick={openTempoGuide} />}
       {(ex.tg || ex.bp) && <span className="tag">{t(MUSCLE_NAME[ex.tg] || ex.tg || ex.bp)}</span>}
       {ex.eq && <span className="tag">{t(ex.eq)}</span>}
+      {machineTag && <span className="tag acc nocap"><Icon name="mapPin" />{machineTag}</span>}
       {best > 0 && <span className="tag nocap">{t('Best:')} {fmtWeight(best, S.unit)}</span>}
       {splitTag && <span className="tag nocap"><Icon name="mapPin" />{splitTag}</span>}
     </div>

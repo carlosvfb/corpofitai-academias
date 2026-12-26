@@ -24,8 +24,8 @@ export default function KitCard({ manager }: { manager: boolean }) {
     ...data.options.equipment.map(o => ({ ...o, field: 'equipment' as const })),
     ...data.options.machines.map(o => ({ ...o, field: 'machines' as const }))
   ]
-  const has = (field: keyof GymKit, id: string) => kit[field].includes(id)
-  const toggle = (field: keyof GymKit, id: string) => {
+  const has = (field: 'equipment' | 'machines', id: string) => kit[field].includes(id)
+  const toggle = (field: 'equipment' | 'machines', id: string) => {
     if (!manager) return
     setKit(k => ({ ...k, [field]: has(field, id) ? k[field].filter(v => v !== id) : [...k[field], id] }))
     setDirty(true); setMsg('')
