@@ -16,6 +16,8 @@ export default function Equipamentos() {
   const { data, error, setError, reload } = useGymData<{ equipment: Equipment[] }>('/api/academia/equipamentos')
   const post = useGymPost()
   const [itemName, setItemName] = useState('')
+  // Salvar os equipamentos muda a lista de máquinas para numerar: o cartão dos números relê.
+  const [kitVersion, setKitVersion] = useState(0)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -43,8 +45,8 @@ export default function Equipamentos() {
     <>
       <PageHead eyebrow={name} title="Equipamentos" />
       <Notices error={error} notice={notice} />
-      <KitCard manager={manager} />
-      <MachineNumbersCard manager={manager} />
+      <KitCard manager={manager} onSaved={() => setKitVersion(v => v + 1)} />
+      <MachineNumbersCard key={kitVersion} manager={manager} />
       <h2 className="display" style={{ margin: '28px 0 12px' }}>Aparelhos e manutenção</h2>
       <div className="stats">
         <Stat label="Funcionando" value={count('OK')} />

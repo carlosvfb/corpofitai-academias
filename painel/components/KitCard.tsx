@@ -8,7 +8,7 @@ import type { GymKit, KitOptions } from '@/lib/types.ts'
 type Answer = { options: KitOptions; kit: GymKit }
 const EMPTY: GymKit = { equipment: [], machines: [] }
 
-export default function KitCard({ manager }: { manager: boolean }) {
+export default function KitCard({ manager, onSaved }: { manager: boolean; onSaved?: () => void }) {
   const { data, error, reload } = useGymData<Answer>('/api/academia/kit')
   const post = useGymPost()
   const [kit, setKit] = useState<GymKit>(EMPTY)
@@ -49,6 +49,7 @@ export default function KitCard({ manager }: { manager: boolean }) {
       await post('/api/academia/kit', kit)
       setDirty(false)
       await reload()
+      onSaved?.()
       setMsg('Salvo. Os apps da academia atualizam na próxima vez que forem abertos.')
     } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
   }
