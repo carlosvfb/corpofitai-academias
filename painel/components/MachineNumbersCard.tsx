@@ -15,12 +15,17 @@ export default function MachineNumbersCard({ manager }: { manager: boolean }) {
   const { data, error, reload } = useGymData<Answer>('/api/academia/kit')
   const post = useGymPost()
   const [typed, setTyped] = useState<Record<string, string>>({})
+  const [names, setNames] = useState<Record<string, string>>({})
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
   const saved: Numbers = data?.kit.numbers || {}
-  useEffect(() => { if (data && !dirty) setTyped(Object.fromEntries(Object.entries(data.kit.numbers || {}).map(([k, v]) => [k, text(v)]))) }, [data, dirty])
+  useEffect(() => {
+    if (!data || dirty) return
+    setTyped(Object.fromEntries(Object.entries(data.kit.numbers || {}).map(([k, v]) => [k, text(v)])))
+    setNames(data.kit.names || {})
+  }, [data, dirty])
 
   if (!data) return <section className="card"><p className="muted">{error || 'Carregando…'}</p></section>
 
@@ -32,6 +37,9 @@ export default function MachineNumbersCard({ manager }: { manager: boolean }) {
   const total = Object.values(numbers).flat().length
   const repeated = repeatedNumbers(numbers)
   const edit = (id: string, v: string) => { setTyped(t => ({ ...t, [id]: v })); setDirty(true); setMsg('') }
+  const editName = (n: string, v: string) => { setNames(m => ({ ...m, [n]: v })); setDirty(true); setMsg('') }
+  // Só os nomes dos números que existem, para não guardar sobras.
+  const usedNames = Object.fromEntries(Object.values(numbers).flat().filter(n => names[n]?.trim()).map(n => [n, names[n].trim()]))
 
   function fillSequence() {
     const next = autoNumber(items, numbers)
@@ -42,7 +50,7 @@ export default function MachineNumbersCard({ manager }: { manager: boolean }) {
   async function save() {
     setBusy(true); setMsg('')
     try {
-      await post('/api/academia/kit/numeros', { numbers })
+      await post('/api/academia/kit/numeros', { numbers, names: usedNames })
       setDirty(false)
       await reload()
       setMsg('Números salvos. O app mostra "Máquina 34" no exercício na próxima vez que for aberto.')
@@ -54,19 +62,31 @@ export default function MachineNumbersCard({ manager }: { manager: boolean }) {
       <h2 id="numeros-titulo" className="display">Números das máquinas</h2>
       <p className="muted" style={{ marginTop: 4 }}>
         Dê um número a cada máquina e cole a etiqueta nela. No treino, o aluno vê &quot;Máquina 34&quot; no exercício e acha o aparelho na hora.
-        Duas máquinas iguais? Digite os dois números: 34, 35.
+        Duas máquinas do mesmo tipo? Digite os dois números (3, 4) e dê um nome a cada um, como Leg press 45° e Leg press horizontal: o nome sai na etiqueta e no app.
       </p>
       {items.length === 0 && <p className="empty">Marque as máquinas da academia acima e salve: elas aparecem aqui para numerar.</p>}
       {items.length > 0 && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10, marginTop: 12 }}>
-            {items.map(i => (
-              <label key={i.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10 }}>
-                <span style={{ flex: 1 }}>{i.label}</span>
-                <input className="input" style={{ width: 110, height: 34, textAlign: 'center', fontWeight: 700 }} inputMode="numeric" placeholder="nº" disabled={!manager}
-                  aria-label={`Número de ${i.label}`} value={typed[i.id] || ''} onChange={e => edit(i.id, e.target.value)} />
-              </label>
-            ))}
+            {items.map(i => {
+              const own = numbers[i.id] || []
+              return (
+                <div key={i.id} style={{ padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ flex: 1 }}>{i.label}</span>
+                    <input className="input" style={{ width: 110, height: 34, textAlign: 'center', fontWeight: 700 }} inputMode="numeric" placeholder="nº" disabled={!manager}
+                      aria-label={`Número de ${i.label}`} value={typed[i.id] || ''} onChange={e => edit(i.id, e.target.value)} />
+                  </label>
+                  {own.length > 1 && own.map(n => (
+                    <label key={n} style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                      <strong style={{ width: 44, textAlign: 'right' }}>{n}</strong>
+                      <input className="input" style={{ flex: 1, height: 32 }} maxLength={40} placeholder={`Nome (ex.: ${i.label} 45°)`} disabled={!manager}
+                        aria-label={`Nome da máquina ${n}`} value={names[n] || ''} onChange={e => editName(n, e.target.value)} />
+                    </label>
+                  ))}
+                </div>
+              )
+            })}
           </div>
           {repeated.length > 0 && <p className="muted" style={{ marginTop: 10 }}>O número {repeated.join(', ')} está em mais de uma máquina. Tudo bem se for o mesmo aparelho servindo para as duas.</p>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>

@@ -116,11 +116,29 @@ export function cleanNumbers(input, kit) {
   return out;
 }
 
+/* Nome de cada número ("3" → "Leg press 45°"), para as etiquetas e o app separarem máquinas do
+ * mesmo tipo. Só números em uso; texto simples de até 40 letras. */
+const NAME_MAX = 40;
+export function cleanNumberNames(input, numbers) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const used = new Set(Object.values(numbers || {}).flat());
+  const out = {};
+  for (const n of [...used].sort(byNumber)) {
+    const v = input[n];
+    if (typeof v !== 'string') continue;
+    const name = v.replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+    if (name) out[n] = name;
+  }
+  return out;
+}
+
 /** O kit salvo de uma academia, ou null quando o gerente ainda não marcou nada (sem filtro). */
 export function kitOf(gym) {
   if (!gym?.kit) return null;
   const kit = cleanKit(gym.kit);
   if (!kit.equipment.length && !kit.machines.length) return null;
   const numbers = cleanNumbers(gym.kit.numbers, kit);
-  return Object.keys(numbers).length ? { ...kit, numbers } : kit;
+  if (!Object.keys(numbers).length) return kit;
+  const names = cleanNumberNames(gym.kit.names, numbers);
+  return Object.keys(names).length ? { ...kit, numbers, names } : { ...kit, numbers };
 }

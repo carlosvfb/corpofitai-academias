@@ -3,6 +3,7 @@
 
 export type NumberableItem = { id: string; label: string; group: string; field: 'equipment' | 'machines' }
 export type Numbers = Record<string, string[]>
+export type NumberNames = Record<string, string>
 
 const NUMBER_RE = /^[A-Za-z0-9-]{1,8}$/
 const byNumber = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true })
@@ -33,7 +34,7 @@ export function repeatedNumbers(numbers: Numbers): string[] {
   return [...seen].filter(([, c]) => c > 1).map(([n]) => n).sort(byNumber)
 }
 
-/** Uma etiqueta por número, em ordem: { number, label }. */
-export function labelsOf(items: NumberableItem[], numbers: Numbers): { number: string; label: string }[] {
-  return items.flatMap(i => (numbers[i.id] || []).map(number => ({ number, label: i.label }))).sort((a, b) => byNumber(a.number, b.number))
+/** Uma etiqueta por número, em ordem: { number, label }, com o nome que o gerente deu ao número. */
+export function labelsOf(items: NumberableItem[], numbers: Numbers, names: NumberNames = {}): { number: string; label: string }[] {
+  return items.flatMap(i => (numbers[i.id] || []).map(number => ({ number, label: names[number] || i.label }))).sort((a, b) => byNumber(a.number, b.number))
 }

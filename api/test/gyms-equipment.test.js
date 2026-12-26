@@ -133,3 +133,18 @@ test('the manager saves machine numbers, saving the kit keeps them, and the app 
   await rec.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers: {} } }, denied);
   assert.equal(denied.code, 403);
 });
+
+test('each machine number can carry its own name, kept only for numbers in use', async () => {
+  const { cleanNumberNames } = await import('../gyms/kit.js');
+  const numbers = { 'leg-press': ['3', '4'] };
+  assert.deepEqual(cleanNumberNames({ 3: ' Leg press 45° ', 4: 'Leg press horizontal', 9: 'Sobra', 5: 7 }, numbers),
+    { 3: 'Leg press 45°', 4: 'Leg press horizontal' });
+  assert.equal(cleanNumberNames({ 3: 'x'.repeat(80) }, numbers)[3].length, 40);
+  assert.deepEqual(cleanNumberNames('junk', numbers), {});
+  const h = harness({ id: 'gerente' });
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { machines: ['leg-press'] } }, {});
+  const out = {};
+  await h.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers, names: { 3: 'Leg press 45°' } } }, out);
+  assert.equal(out.code, 200);
+  assert.deepEqual(kitOf(h.state.db.gyms[0]).names, { 3: 'Leg press 45°' });
+});

@@ -21,4 +21,8 @@ describe('machine numbers from the gym', () => {
     expect(machineNumberLabel(['34', '35'])).toBe('Máquinas 34 ou 35')
     expect(machineNumberLabel([])).toBe('')
   })
+  it('adds the name the gym gave each number', () => {
+    expect(machineNumberLabel(['3', '4'], { 3: 'Leg press 45°', 4: 'Leg press horizontal' })).toBe('Máquinas 3 (Leg press 45°) ou 4 (Leg press horizontal)')
+    expect(machineNumberLabel(['3', '4'], { 3: 'Leg press 45°' })).toBe('Máquinas 3 (Leg press 45°) ou 4')
+  })
 })

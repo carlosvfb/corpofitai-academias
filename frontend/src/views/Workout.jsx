@@ -363,7 +363,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // An exercise kept per gym (#988): which gym (and brand) its numbers come from today.
   const splitTag = splitLabel(S, entry.id, S.active?.gym?.name)
   // Gym apps: the numbered machine to use (the label the gym stuck on it), from the panel.
-  const machineTag = machineNumberLabel(machineNumbersOf(ex, appBrand()))
+  const machineTag = machineNumberLabel(machineNumbersOf(ex, appBrand()), appBrand()?.kit?.names)
   // Only worth surfacing while there is still work left: once the exercise is finished, a note
   // telling you what to do in it is behind you, and the block is already long.
   const pinnedNote = entry.sets.some(s => !s.done) ? pinnedNoteFor(S, entry.id) : null

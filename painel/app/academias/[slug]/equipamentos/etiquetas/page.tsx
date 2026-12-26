@@ -38,7 +38,7 @@ export default function Etiquetas() {
     ...data.options.machines.map(o => ({ ...o, field: 'machines' as const })),
     ...data.options.equipment.map(o => ({ ...o, field: 'equipment' as const }))
   ]
-  const all = labelsOf(items, data.kit.numbers || {})
+  const all = labelsOf(items, data.kit.numbers || {}, data.kit.names || {})
   const labels = only ? all.filter(l => l.number === only) : all
 
   return (

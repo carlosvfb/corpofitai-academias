@@ -19,6 +19,7 @@ test('auto numbering gives the next free number to each item without one', () =>
 
 test('labels come one per number, in number order, and only machines, cables, benches and cardio get numbers', () => {
   assert.deepEqual(labelsOf([lp, cable], { 'leg-press': ['34', '35'], cable: ['12'] }).map(l => l.number), ['12', '34', '35'])
+  assert.deepEqual(labelsOf([lp], { 'leg-press': ['3', '4'] }, { 3: 'Leg press 45°' }).map(l => l.label), ['Leg press 45°', 'Leg press'])
   assert.deepEqual(repeatedNumbers({ a: ['3'], b: ['3', '4'] }), ['3'])
   assert.equal(isNumberable(cable), true)
   assert.equal(isNumberable(db), false)

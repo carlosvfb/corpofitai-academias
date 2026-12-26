@@ -12,7 +12,10 @@ export function machineNumbersOf(ex, brand) {
   return Array.isArray(list) ? list.filter(n => typeof n === 'string' && n) : []
 }
 
-export function machineNumberLabel(list) {
+/** "Máquina 34", or with several "Máquinas 3 (Leg press 45°) ou 4": a number's name, when the gym gave one. */
+export function machineNumberLabel(list, names) {
   if (!list?.length) return ''
-  return list.length === 1 ? `Máquina ${list[0]}` : `Máquinas ${list.slice(0, -1).join(', ')} ou ${list[list.length - 1]}`
+  const one = n => (typeof names?.[n] === 'string' && names[n] ? `${n} (${names[n]})` : n)
+  const all = list.map(one)
+  return all.length === 1 ? `Máquina ${all[0]}` : `Máquinas ${all.slice(0, -1).join(', ')} ou ${all[all.length - 1]}`
 }
