@@ -75,11 +75,14 @@ const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 let unavailable = new Set()
 export function setUnavailableModules(ids) { unavailable = new Set(Array.isArray(ids) ? ids : []) }
 /** Whether this build has module `id` at all. */
-export const moduleBuilt = id => !unavailable.has(id)
+export const moduleBuilt = id => !unavailable.has(id) && !consentBlocked.has(id)
+// Gym apps: the modules a student's health data choice keeps off (lib/gym-contract.js, LGPD art. 11).
+let consentBlocked = new Set()
+export function setConsentBlockedModules(ids) { consentBlocked = new Set(Array.isArray(ids) ? ids : []) }
 
 /** Whether module `id` is on for this profile. Unknown ids are on (a newer client's module). */
 export function isOn(S, id) {
-  if (unavailable.has(id)) return false
+  if (unavailable.has(id) || consentBlocked.has(id)) return false
   const v = isMap(S?.modules) ? S.modules[id] : undefined
   if (typeof v === 'boolean') return v
   // Before 1.4.4 the check-in had its own switch in Look & Home; it decides until Modules does.

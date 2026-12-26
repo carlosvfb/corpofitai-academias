@@ -57,6 +57,8 @@ import { staffRoutes } from './gyms/staff-routes.js';
 import { planRoutes } from './gyms/plan-routes.js';
 import { equipmentRoutes } from './gyms/equipment-routes.js';
 import { contractRoutes } from './gyms/contract-routes.js';
+import { healthAllowed } from './gyms/contract.js';
+import { eraseRoutes } from './gyms/erase-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
 import { claimStaffInvites, gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
 import { PROFESSOR_SCOPES, SOURCE as GYM_TRAINER_SOURCE, gymTrainerSnapshot } from './gyms/trainers-bridge.js';
@@ -3834,6 +3836,7 @@ const routes = {
   // off the routes answer 404 'trainers-off'.
   ...withGymTrainerSync(trainerApi.routes),
   ...gymRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now }),
+  ...eraseRoutes({ json, readBody, requireAdmin, isAdmin, audit, db: () => db, saveDb, readState, removeAccount, now: Date.now }),
   ...academyRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...paymentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...staffRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb }),
@@ -3870,6 +3873,7 @@ const routes = {
 if (!SERVERLESS) coachJobs.recoverOnBoot();
 // A ready proposal is the one Coach event worth a notification. Failures and "nothing to
 // change" stay silent on purpose (FR-38/E4).
+coachJobs.setHealthGate(uid => healthAllowed(db, (db.users || []).find(u => u.id === uid)));
 coachJobs.setProposalHook((uid, pending) => {
   const n = (pending?.changes || []).length;
   if (!n) return;

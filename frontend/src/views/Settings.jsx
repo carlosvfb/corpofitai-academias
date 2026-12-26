@@ -131,6 +131,7 @@ import { offlineBuild } from '../lib/build-caps.js'
 import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
+import { rememberedHealth } from '../lib/gym-contract.js'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
    (/settings/<page>), and a search over every row. Rare things live one level further down
@@ -1567,6 +1568,9 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
       </Section>
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>
+          {/* Gym apps: the student's health data choice, to give or take back (views/HealthConsent.jsx). */}
+          {!g.title && ctx.gymBrand && rememberedHealth() && <Row icon="heart" iconTint="var(--red)" title="Dados de saúde"
+            value={rememberedHealth()?.granted === true ? 'Autorizado' : 'Não autorizado'} accessory="chevron" onClick={() => nav('/dados-de-saude')} className="sp-root-row" />}
           {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}
             value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />)}
           {/* The phone app sets up its own Coach on the Coach page in Connections; in a hosted app the

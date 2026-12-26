@@ -2,7 +2,7 @@
  * servidor ou a equipe da própria academia (gyms/access.js). Dados em db.gymStudents[gymId]. */
 import crypto from 'node:crypto';
 import { canManageGym } from './access.js';
-import { parseStudent, addStudent, setStatus } from './students.js';
+import { parseStudent, addStudent, setStatus, parseMinorInfo, setMinorInfo } from './students.js';
 
 export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
   const newId = prefix => prefix + crypto.randomBytes(8).toString('hex');
@@ -34,7 +34,7 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
     'POST /api/academia/alunos': async (req, res) => {
       const ctx = guard(req, res);
       if (!ctx) return;
-      const parsed = parseStudent(await readBody(req) || {});
+      const parsed = parseStudent(await readBody(req) || {}, { now: now() });
       if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
       try {
         const out = addStudent(bucket(ctx.gym.id), parsed.value, { id: newId('a_'), now: now() });
@@ -52,6 +52,21 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
         const out = setStatus(bucket(ctx.gym.id), String(body.id || ''), String(body.status || ''), { now: now() });
         store(ctx.gym.id, out.students);
         audit(req, 'academia.aluno.status', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name} → ${out.student.status}` });
+        json(res, 200, { ok: true, student: out.student });
+      } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
+    },
+
+    // Data de nascimento e responsável de um aluno já cadastrado (menor de idade precisa de responsável).
+    'POST /api/academia/alunos/responsavel': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      const parsed = parseMinorInfo(body, { now: now() });
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      try {
+        const out = setMinorInfo(bucket(ctx.gym.id), String(body.id || ''), parsed.value, { now: now() });
+        store(ctx.gym.id, out.students);
+        audit(req, 'academia.aluno.responsavel', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name}${out.student.guardian ? ' (menor, responsável cadastrado)' : ''}` });
         json(res, 200, { ok: true, student: out.student });
       } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
     }

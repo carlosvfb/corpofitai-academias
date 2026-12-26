@@ -390,6 +390,16 @@ export function setUsageHook(fn) { onUsage = fn; }
  *  (toda instância autohospedada) nada muda. O texto extra vai ao modelo junto com as regras da plataforma. */
 let contextHook = null;
 export function setContextHook(fn) { contextHook = fn; }
+
+// Health data (measurements, vitals, the health apps' readings) is sensitive (LGPD art. 11): a gym
+// student who has not authorised it gets a Coach that never sees it. Returns false to withhold.
+let healthGate = null;
+export function setHealthGate(fn) { healthGate = fn; }
+/** The state the payload is built from, with the health categories switched off when withheld. */
+export function withoutHealth(S) {
+  const share = { ...(S?.coach?.share && typeof S.coach.share === 'object' ? S.coach.share : {}), measurements: false, health: false };
+  return { ...S, coach: { ...(S?.coach || {}), share } };
+}
 const sumUsage = parts => parts.length ? parts.reduce((a, u) => ({ input: a.input + (u.input || 0), output: a.output + (u.output || 0) }), { input: 0, output: 0 }) : null;
 
 // Set by server.js so a finished job can raise a push notification without this module
@@ -430,7 +440,9 @@ async function execute(job) {
   // Web research: a chat question, with the owner allowing it, a provider that has a search tool,
   // and the person having switched it on for themselves.
   const useWeb = job.kind === 'ask' && !!cfg.web && !!cfgStore.providerMeta(cfg).web && S.coach?.web === true;
-  const payload = payloadLib.build(S, {
+  let healthOk = true;
+  try { healthOk = healthGate ? healthGate(job.uid) !== false : true; } catch { healthOk = false; }
+  const payload = payloadLib.build(healthOk ? S : withoutHealth(S), {
     handle: handleFor(job.uid),
     kind: job.kind,
     intake: job.intake,
@@ -440,7 +452,7 @@ async function execute(job) {
     workoutId: job.workoutId,
     today: job.today,
     focus: job.focus,
-    vitals: job.vitals,
+    vitals: healthOk ? job.vitals : null,
     routines: job.routines,
     web: useWeb,
     // The app says which language it is in. A scheduled review has no app behind it: a profile

@@ -60,6 +60,9 @@ export default function Contrato() {
             O contrato é da academia: cole aqui o texto que o seu advogado preparou. O aluno lê e toca em &quot;Li e aceito&quot; no app antes de usar.
             Ao mudar o texto, ele vira uma versão nova e todos aceitam de novo. Cada versão fica guardada, com a data e a hora de cada aceite.
           </p>
+          <p className="muted" style={{ marginTop: 8 }}>
+            Escreva entre dois asteriscos, **assim**, as cláusulas que limitam direitos do aluno (multa, fidelidade, cancelamento): o app mostra esse trecho em destaque, como pede o Código de Defesa do Consumidor (art. 54, § 4º). Lembre também do direito de desistir em 7 dias de quem contrata fora da academia (art. 49).
+          </p>
           <textarea aria-label="Texto do contrato" className="input" readOnly={!manager}
             style={{ width: '100%', minHeight: 420, height: 'auto', padding: 14, marginTop: 14, lineHeight: 1.5, resize: 'vertical', fontFamily: 'inherit' }}
             maxLength={MAX} value={text} placeholder={manager ? 'Contrato de prestação de serviços…' : 'A academia ainda não tem contrato.'}
@@ -80,7 +83,7 @@ export default function Contrato() {
             <ul className="rows">
               {rows.map(r => (
                 <li key={r.id} className="row">
-                  <div className="grow"><strong>{r.name}</strong><div className="sub">{r.email}</div></div>
+                  <div className="grow"><strong>{r.name}</strong>{r.minor && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor{r.guardianName ? ` · ${r.guardianName}` : ''}</span>}<div className="sub">{r.email} · Dados de saúde: {r.health === 'granted' ? 'autorizados' : r.health === 'denied' ? 'não autorizados' : 'sem resposta'}</div></div>
                   {current(r)
                     ? <span className="badge badge-ok">Aceitou em {when(r.at)}</span>
                     : r.version

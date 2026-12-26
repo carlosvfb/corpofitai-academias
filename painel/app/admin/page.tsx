@@ -10,6 +10,7 @@ import type { ApkBuild } from '@/lib/apk-build.ts'
 import ApkCell from '@/components/ApkCell.tsx'
 import BrandCell from '@/components/BrandCell.tsx'
 import AiCell from '@/components/AiCell.tsx'
+import DataCell from '@/components/DataCell.tsx'
 
 type Gym = {
   id: string; slug: string; name: string; appName?: string; logoUrl?: string; aiEnabled?: boolean; city: string; contact: string; status: string; demo?: boolean
@@ -101,6 +102,11 @@ export default function AdminAcademias() {
                 />
                 <ApkCell
                   gymId={g.id} gymName={g.name} apk={g.apk} build={g.apkBuild} onRefresh={refresh}
+                  onChange={msg => { setError(''); setNotice(msg); load() }}
+                  onError={msg => { setNotice(''); setError(msg) }}
+                />
+                <DataCell
+                  gym={g}
                   onChange={msg => { setError(''); setNotice(msg); load() }}
                   onError={msg => { setNotice(''); setError(msg) }}
                 />

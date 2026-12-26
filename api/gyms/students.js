@@ -1,16 +1,54 @@
 /* Alunos de uma academia: cadastro e situação. Só o necessário para a recepção (nome, e-mail,
- * telefone e plano). CPF, endereço e dados de saúde não entram aqui (minimização da LGPD). */
+ * telefone e plano). CPF, endereço e dados de saúde não entram aqui (minimização da LGPD).
+ * A data de nascimento é opcional e serve para uma coisa: saber se o aluno é menor de idade. Menor
+ * precisa de um responsável (nome e e-mail), que é quem aceita o contrato e autoriza os dados de
+ * saúde no app (LGPD art. 14; Código Civil, arts. 3º a 5º). */
 
 export const STUDENT_STATUSES = ['ENROLLED', 'ACTIVE', 'SUSPENDED', 'CANCELLED'];
 
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max) : '');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function parseStudent(input) {
+export const ADULT_AGE = 18;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A idade em anos completos numa data (ms), ou null para uma data inválida. */
+export function ageOn(birthDate, now) {
+  const m = DATE.exec(birthDate || '');
+  if (!m) return null;
+  const [y, mo, d] = [+m[1], +m[2], +m[3]];
+  const born = new Date(Date.UTC(y, mo - 1, d));
+  if (born.getUTCFullYear() !== y || born.getUTCMonth() !== mo - 1 || born.getUTCDate() !== d) return null;
+  const t = new Date(now);
+  let age = t.getUTCFullYear() - y;
+  if (t.getUTCMonth() < mo - 1 || (t.getUTCMonth() === mo - 1 && t.getUTCDate() < d)) age--;
+  return age;
+}
+
+/** Se o aluno é menor de idade hoje. Sem data de nascimento, conta como adulto (a recepção informa). */
+export const isMinor = (student, now) => { const a = ageOn(student?.birthDate, now); return a !== null && a < ADULT_AGE; };
+
+/** Data de nascimento e responsável, validados. Menor sem responsável não passa. */
+export function parseMinorInfo(input, { now }) {
+  const birthDate = clean(input?.birthDate, 10);
+  if (!birthDate) return { ok: true, value: { birthDate: '', guardian: null } };
+  const age = ageOn(birthDate, now);
+  if (age === null || age < 0 || age > 120) return { ok: false, code: 'birthDate', error: 'data de nascimento inválida' };
+  if (age >= ADULT_AGE) return { ok: true, value: { birthDate, guardian: null } };
+  const name = clean(input?.guardianName, 80);
+  const email = clean(input?.guardianEmail, 120).toLowerCase();
+  if (name.length < 2) return { ok: false, code: 'guardian', error: 'aluno menor de idade precisa do nome do responsável' };
+  if (!EMAIL.test(email)) return { ok: false, code: 'guardian', error: 'aluno menor de idade precisa do e-mail do responsável' };
+  return { ok: true, value: { birthDate, guardian: { name, email } } };
+}
+
+export function parseStudent(input, { now = Date.now() } = {}) {
   const name = clean(input.name, 80);
   if (!name) return { ok: false, code: 'name', error: 'o aluno precisa de um nome' };
   const email = clean(input.email, 120).toLowerCase();
   if (!EMAIL.test(email)) return { ok: false, code: 'email', error: 'e-mail inválido' };
+  const minor = parseMinorInfo(input, { now });
+  if (!minor.ok) return minor;
   return {
     ok: true,
     value: {
@@ -18,6 +56,8 @@ export function parseStudent(input) {
       email,
       phone: clean(input.phone, 30),
       planName: clean(input.planName, 60),
+      ...(minor.value.birthDate ? { birthDate: minor.value.birthDate } : {}),
+      ...(minor.value.guardian ? { guardian: minor.value.guardian } : {}),
       status: 'ENROLLED'
     }
   };
@@ -37,5 +77,15 @@ export function setStatus(students, id, status, { now }) {
   const current = students.find(s => s.id === id);
   if (!current) { const err = new Error('aluno não encontrado'); err.code = 'not-found'; throw err; }
   const student = { ...current, status, updatedAt: now };
+  return { students: students.map(s => (s.id === id ? student : s)), student };
+}
+
+/** Muda a data de nascimento e o responsável de um aluno já cadastrado. */
+export function setMinorInfo(students, id, info, { now }) {
+  const current = students.find(s => s.id === id);
+  if (!current) { const err = new Error('aluno não encontrado'); err.code = 'not-found'; throw err; }
+  const { birthDate, guardian } = info;
+  const { birthDate: _b, guardian: _g, ...rest } = current;
+  const student = { ...rest, ...(birthDate ? { birthDate } : {}), ...(guardian ? { guardian } : {}), updatedAt: now };
   return { students: students.map(s => (s.id === id ? student : s)), student };
 }

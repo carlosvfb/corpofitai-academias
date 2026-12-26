@@ -5,8 +5,9 @@ import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
 import type { Plan, Student } from '@/lib/types.ts'
+import { isMinorBirth } from '@/lib/minor.ts'
 
-const EMPTY = { name: '', email: '', phone: '', planName: '' }
+const EMPTY = { name: '', email: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
 const BADGE: Record<string, string> = { ACTIVE: 'badge-ok', ENROLLED: 'badge-brand', SUSPENDED: 'badge-warn', CANCELLED: 'badge-bad' }
 
 export default function Alunos() {
@@ -19,13 +20,14 @@ export default function Alunos() {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const minor = isMinorBirth(form.birthDate)
   const set = (key: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
 
   async function enroll(e: FormEvent) {
     e.preventDefault()
     setBusy(true); setError(''); setNotice('')
     try {
-      await post('/api/academia/alunos', form)
+      await post('/api/academia/alunos', minor ? form : { ...form, guardianName: '', guardianEmail: '' })
       setNotice(`${form.name} matriculado. Ative a matrícula quando o primeiro pagamento entrar.`)
       setForm(EMPTY)
       await reload()
@@ -36,6 +38,27 @@ export default function Alunos() {
     setError(''); setNotice('')
     try { await post('/api/academia/alunos/status', { id: student.id, status }); await reload() }
     catch (err) { setError((err as Error).message) }
+  }
+
+  // Data de nascimento e responsável de quem já está cadastrado.
+  async function editGuardian(student: Student) {
+    const birthDate = window.prompt(`Data de nascimento de ${student.name} (AAAA-MM-DD). Deixe vazio para tirar.`, student.birthDate || '')
+    if (birthDate === null) return
+    let guardianName = student.guardian?.name || ''
+    let guardianEmail = student.guardian?.email || ''
+    if (isMinorBirth(birthDate.trim())) {
+      const n = window.prompt('Menor de idade: nome do responsável (mãe, pai ou responsável legal)', guardianName)
+      if (n === null) return
+      const e = window.prompt('E-mail do responsável', guardianEmail)
+      if (e === null) return
+      guardianName = n; guardianEmail = e
+    }
+    setError(''); setNotice('')
+    try {
+      await post('/api/academia/alunos/responsavel', { id: student.id, birthDate: birthDate.trim(), guardianName, guardianEmail })
+      setNotice(`Dados de ${student.name} salvos.`)
+      await reload()
+    } catch (err) { setError((err as Error).message) }
   }
 
   // Um código de nova senha (só o gerente): o aluno entra no app com o e-mail, o código e a senha nova.
@@ -66,13 +89,14 @@ export default function Alunos() {
           <ul className="rows">
             {list.map(s => (
               <li key={s.id} className="row">
-                <div className="grow"><strong>{s.name}</strong><div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div></div>
+                <div className="grow"><strong>{s.name}</strong>{s.guardian && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor · {s.guardian.name}</span>}<div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div></div>
                 <span className={`badge ${BADGE[s.status] || ''}`}>{STUDENT_STATUS[s.status] || s.status}</span>
                 <div className="actions">
                   {studentActions(s.status).map(([to, label]) => (
                     <button key={to} className={`btn btn-sm ${to === 'CANCELLED' ? 'btn-danger' : ''}`} onClick={() => changeStatus(s, to)}>{label}</button>
                   ))}
                   <button className="btn btn-sm" onClick={() => newPassword(s)}>Nova senha</button>
+                  <button className="btn btn-sm btn-ghost" onClick={() => editGuardian(s)}>Nascimento</button>
                 </div>
               </li>
             ))}
@@ -84,6 +108,17 @@ export default function Alunos() {
             <div className="field"><label htmlFor="a-name">Nome</label><input id="a-name" className="input" required maxLength={80} value={form.name} onChange={set('name')} /></div>
             <div className="field"><label htmlFor="a-email">E-mail (o mesmo do app)</label><input id="a-email" className="input" type="email" required maxLength={120} value={form.email} onChange={set('email')} /></div>
             <div className="field"><label htmlFor="a-phone">Telefone</label><input id="a-phone" className="input" maxLength={30} value={form.phone} onChange={set('phone')} /></div>
+            <div className="field">
+              <label htmlFor="a-birth">Data de nascimento (opcional)</label>
+              <input id="a-birth" className="input" type="date" value={form.birthDate} onChange={set('birthDate')} />
+              <p className="muted" style={{ marginTop: 4, fontSize: 13 }}>Serve só para saber se é menor de idade. Menor precisa de um responsável, que aceita o contrato no app.</p>
+            </div>
+            {minor && (
+              <>
+                <div className="field"><label htmlFor="a-gname">Nome do responsável</label><input id="a-gname" className="input" required maxLength={80} value={form.guardianName} onChange={set('guardianName')} /></div>
+                <div className="field"><label htmlFor="a-gemail">E-mail do responsável</label><input id="a-gemail" className="input" type="email" required maxLength={120} value={form.guardianEmail} onChange={set('guardianEmail')} /></div>
+              </>
+            )}
             <div className="field">
               <label htmlFor="a-plan">Plano</label>
               <select id="a-plan" className="select" value={form.planName} onChange={set('planName')}>

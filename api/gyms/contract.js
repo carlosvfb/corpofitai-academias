@@ -71,10 +71,10 @@ export function cleanOrigin({ ip, userAgent, app } = {}) {
   return { ip: IP.test(addr) ? addr : '', userAgent: cleanText(userAgent, 300), app: cleanText(app, 60) };
 }
 
-export function recordAccept(accepts, { contract, student, at, origin }) {
+export function recordAccept(accepts, { contract, student, at, origin, guardian }) {
   const list = Array.isArray(accepts) ? accepts : [];
   if (lastAccept(list, student.id)?.version === contract.version) return list;
-  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
+  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, by: guardian ? 'guardian' : 'student', ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}), ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
 }
 
 /** O comprovante de um aluno: cada aceite com o texto exato da versão aceita (do histórico). */
@@ -86,4 +86,56 @@ export function proofFor({ gym, accepts, studentId }) {
     const v = textOf(a.version);
     return { ...a, text: v?.text || '', textMatches: !!v && (v.sha256 || sha256(v.text)) === a.sha256 };
   });
+}
+
+/* ---------- menor de idade e dados de saúde ----------
+ * Aluno menor: quem aceita o contrato e decide sobre os dados de saúde é o responsável (LGPD art. 14;
+ * Código Civil, arts. 3º a 5º). Ele confirma o nome e o vínculo no app, no aparelho do aluno.
+ * Dados de saúde (peso, medidas, fotos, frequência cardíaca, lesões contadas ao Coach) são sensíveis
+ * (LGPD art. 11, I): consentimento à parte, específico e destacado, que o aluno pode negar ou
+ * revogar a qualquer momento sem perder o resto do app.
+ *   db.gymConsents[gymId] = [{ studentId, kind: 'health', granted, at, by, guardianName, guardianRelation, ip, userAgent, app }] */
+
+export const RELATIONS = { mae: 'mãe', pai: 'pai', responsavel: 'responsável legal' };
+
+/** O responsável que confirmou no app, ou o erro. */
+export function parseGuardian(input) {
+  const name = cleanText(input?.name, 80);
+  const relation = typeof input?.relation === 'string' && RELATIONS[input.relation] ? input.relation : '';
+  if (name.length < 2) return { ok: false, code: 'guardian', error: 'o responsável precisa escrever o próprio nome' };
+  if (!relation) return { ok: false, code: 'guardian', error: 'diga se é a mãe, o pai ou o responsável legal' };
+  if (input?.confirm !== true) return { ok: false, code: 'guardian', error: 'o responsável precisa confirmar que é o responsável legal' };
+  return { ok: true, value: { name, relation } };
+}
+
+/** A última decisão do aluno sobre um tipo de consentimento, ou null se nunca decidiu. */
+export function lastConsent(consents, studentId, kind = 'health') {
+  let found = null;
+  for (const c of consents || []) if (c.studentId === studentId && c.kind === kind && (!found || c.at >= found.at)) found = c;
+  return found;
+}
+
+/** Uma decisão nova, ao lado das antigas (o histórico mostra quando deu e quando revogou). */
+export function recordConsent(consents, { student, kind = 'health', granted, at, guardian, origin }) {
+  const list = Array.isArray(consents) ? consents : [];
+  return [...list, {
+    studentId: student.id, kind, granted: granted === true, at,
+    by: guardian ? 'guardian' : 'student',
+    ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}),
+    ...cleanOrigin(origin)
+  }].slice(-ACCEPTS_MAX);
+}
+
+/** Whether the Coach may receive this account's health data: no, while it is an active student of a
+ *  gym and the last decision there is missing or a refusal. Accounts outside any gym: yes. */
+export function healthAllowed(db, user) {
+  const email = typeof user?.email === 'string' ? user.email.toLowerCase() : '';
+  if (!email) return true;
+  for (const gym of db?.gyms || []) {
+    const student = (db.gymStudents?.[gym.id] || []).find(s => s.email === email && s.status !== 'CANCELLED');
+    if (!student) continue;
+    const last = lastConsent(db.gymConsents?.[gym.id], student.id);
+    if (!last || last.granted !== true) return false;
+  }
+  return true;
 }
