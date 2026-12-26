@@ -74,6 +74,7 @@ import { useAnimPacksBoot, useAnimOffer } from './components/Animations.jsx'
 import { useNfcTagLinks } from './components/Nfc.jsx'
 import { hasGymBrand } from './lib/app-brand.js'
 import { professorMode } from './lib/professor-mode.js'
+import ContractScreen, { useGymContract } from './components/ContractScreen.jsx'
 import { useRoutineLinks } from './components/RoutineShare.jsx'
 import Login from './views/Login.jsx'
 import MobileOnboarding from './views/MobileOnboarding.jsx'
@@ -165,6 +166,9 @@ function Shell() {
   // The gym this app belongs to (lib/gym-brand.js): its colour while the student keeps the default, its name on the tab.
   const gymBrand = useGymBrand()
   useEffect(() => { if (gymBrand?.appName) document.title = gymBrand.appName }, [gymBrand?.appName])
+  // The gym's contract (components/ContractScreen.jsx): asked for before anything else until the
+  // student accepts the version in force. The server answers "nothing to accept" for professors.
+  const [contract, setContract] = useGymContract(!!user && !!gymBrand?.slug, gymBrand?.slug, user?.id)
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -417,7 +421,7 @@ function Shell() {
 
   // A gym's professor skips the student's first-run steps and starts on their students (lib/professor-mode.js).
   const pro = professorMode(config)
-  const view = l => (!authed ? <Login /> : !pro && needsMobileOnboarding ? <MobileOnboarding /> : !pro && permSteps ? <PermissionSteps /> : (
+  const view = l => (!authed ? <Login /> : !pro && contract ? <ContractScreen contract={contract} slug={gymBrand?.slug} onAccepted={() => setContract(null)} onReplaced={setContract} /> : !pro && needsMobileOnboarding ? <MobileOnboarding /> : !pro && permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       <Route path="/home" element={pro ? <Navigate to="/trainer" replace /> : <Home />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the

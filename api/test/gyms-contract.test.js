@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseContractText, nextContract, withHistory, hasAccepted, recordAccept, sha256 } from '../gyms/contract.js';
+import { contractRoutes } from '../gyms/contract-routes.js';
+
+const TEXT = 'Contrato de prestação de serviços da Academia Alfa. O aluno declara estar apto a treinar.';
+const GYM = { id: 'g1', slug: 'alfa', name: 'Alfa', staff: [{ userId: 'gerente', role: 'manager' }, { userId: 'rec', role: 'reception' }] };
+const STUDENTS = { g1: [{ id: 's1', name: 'Ana', email: 'ana@x.com', status: 'ACTIVE' }, { id: 's2', name: 'Bia', email: 'bia@x.com', status: 'CANCELLED' }] };
+
+test('a contract is 50 to 40,000 letters, and an empty text removes it', () => {
+  assert.equal(parseContractText({ text: 'curto' }).code, 'short');
+  assert.equal(parseContractText({ text: 'x'.repeat(40001) }).code, 'long');
+  assert.equal(parseContractText({ text: '   ' }).value, '');
+  assert.equal(nextContract({ version: 2, text: TEXT }, '', 5), null);
+});
+
+test('a new text raises the version, the same text keeps it, and history keeps each version once', () => {
+  const v1 = nextContract(null, TEXT, 1);
+  assert.equal(v1.version, 1);
+  assert.equal(v1.sha256, sha256(TEXT));
+  assert.equal(nextContract(v1, TEXT, 2), v1);
+  const v2 = nextContract(v1, TEXT + ' Novo.', 3);
+  assert.equal(v2.version, 2);
+  const h = withHistory(withHistory([], v1), v2);
+  assert.deepEqual(h.map(x => x.version), [1, 2]);
+  assert.equal(withHistory(h, v2).length, 2);
+});
+
+test('a student accepts each version once, and a new version asks again', () => {
+  const v1 = nextContract(null, TEXT, 1);
+  const student = { id: 's1', email: 'ana@x.com' };
+  const once = recordAccept([], { contract: v1, student, at: 10 });
+  assert.equal(recordAccept(once, { contract: v1, student, at: 11 }), once);
+  assert.equal(hasAccepted(v1, once, 's1'), true);
+  assert.equal(once[0].sha256, v1.sha256);
+  assert.equal('text' in once[0], false);
+  const v2 = nextContract(v1, TEXT + ' Novo.', 2);
+  assert.equal(hasAccepted(v2, once, 's1'), false);
+  assert.equal(hasAccepted(null, [], 's1'), true);
+});
+
+function harness(user, gym = GYM) {
+  const state = { db: { gyms: [gym], gymStudents: STUDENTS, gymContractAccepts: {} }, saves: 0 };
+  const routes = contractRoutes({
+    json: (res, code, obj) => { res.code = code; res.body = obj; },
+    readBody: async req => req.body || {},
+    readSession: () => user,
+    isAdmin: () => false,
+    audit: () => {},
+    db: () => state.db,
+    saveDb: () => { state.saves++; },
+    now: () => 99
+  });
+  const call = async (key, url, body) => { const res = {}; await routes[key]({ url, body }, res); return res; };
+  return { state, call };
+}
+
+test('the manager writes the contract; reception reads it but cannot change it', async () => {
+  const rec = harness({ id: 'rec' });
+  assert.equal((await rec.call('POST /api/academia/contrato', '/x?gym=alfa', { text: TEXT })).code, 403);
+  const h = harness({ id: 'gerente' });
+  const saved = await h.call('POST /api/academia/contrato', '/x?gym=alfa', { text: TEXT });
+  assert.equal(saved.code, 200);
+  assert.equal(h.state.db.gyms[0].contract.version, 1);
+  assert.equal(h.state.db.gyms[0].contractHistory.length, 1);
+  const read = await h.call('GET /api/academia/contrato', '/x?gym=alfa');
+  assert.equal(read.body.contract.version, 1);
+  assert.deepEqual(read.body.students.map(s => s.id), ['s1']);
+  assert.equal(read.body.students[0].version, 0);
+});
+
+test('the student sees the contract, accepts it, and is not asked again', async () => {
+  const gym = { ...GYM, contract: nextContract(null, TEXT, 1) };
+  const h = harness({ id: 'u1', email: 'ANA@x.com' }, gym);
+  const first = await h.call('GET /api/academia/meu-contrato', '/x?gym=alfa');
+  assert.equal(first.body.pending, true);
+  assert.equal(first.body.text, TEXT);
+  assert.equal((await h.call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 7 })).body.code, 'stale');
+  const ok = await h.call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 1 });
+  assert.equal(ok.code, 200);
+  assert.equal(h.state.db.gymContractAccepts.g1[0].studentId, 's1');
+  assert.equal((await h.call('GET /api/academia/meu-contrato', '/x?gym=alfa')).body.pending, false);
+});
+
+test('a professor, a cancelled student or a gym with no contract has nothing to accept', async () => {
+  const gym = { ...GYM, contract: nextContract(null, TEXT, 1) };
+  assert.equal((await harness({ id: 'p', email: 'prof@x.com' }, gym).call('GET /api/academia/meu-contrato', '/x?gym=alfa')).body.pending, false);
+  assert.equal((await harness({ id: 'b', email: 'bia@x.com' }, gym).call('GET /api/academia/meu-contrato', '/x?gym=alfa')).body.pending, false);
+  assert.equal((await harness({ id: 'u1', email: 'ana@x.com' }).call('GET /api/academia/meu-contrato', '/x?gym=alfa')).body.pending, false);
+  const prof = await harness({ id: 'p', email: 'prof@x.com' }, gym).call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 1 });
+  assert.equal(prof.code, 403);
+});

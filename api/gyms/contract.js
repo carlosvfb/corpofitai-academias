@@ -1,0 +1,66 @@
+/* O contrato da academia com o aluno. A academia escreve o texto (o sistema não redige contrato);
+ * o aluno lê e aceita no app, no primeiro acesso e de novo a cada versão nova. Funções puras.
+ *
+ *   gym.contract = { version, text, sha256, updatedAt }     o texto em vigor (version sobe a cada mudança)
+ *   gym.contractHistory = [{ version, text, sha256, updatedAt }]   toda versão que já vigorou
+ *   db.gymContractAccepts[gymId] = [{ studentId, email, version, sha256, at }]
+ *
+ * O aceite guarda a versão e o SHA-256 do texto aceito; o texto de cada versão fica uma vez só no
+ * histórico. Assim dá para provar depois o que foi aceito, mesmo que a academia mude o contrato.
+ * Nada se apaga: um aceite novo entra ao lado dos antigos. */
+import crypto from 'node:crypto';
+
+export const sha256 = text => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+export const HISTORY_MAX = 100;
+
+export const CONTRACT_MIN = 50;
+export const CONTRACT_MAX = 40000;
+export const ACCEPTS_MAX = 20000;
+
+export function parseContractText(input) {
+  const text = typeof input?.text === 'string' ? input.text.replace(/\r\n/g, '\n').trim() : '';
+  if (!text) return { ok: true, value: '' };
+  if (text.length < CONTRACT_MIN) return { ok: false, code: 'short', error: `o contrato precisa ter pelo menos ${CONTRACT_MIN} letras` };
+  if (text.length > CONTRACT_MAX) return { ok: false, code: 'long', error: `o contrato pode ter no máximo ${CONTRACT_MAX} letras` };
+  return { ok: true, value: text };
+}
+
+/** O contrato novo da academia. Texto vazio tira o contrato; o mesmo texto não muda a versão. */
+export function nextContract(current, text, now) {
+  if (!text) return null;
+  if (current?.text === text) return current;
+  return { version: (current?.version || 0) + 1, text, sha256: sha256(text), updatedAt: now };
+}
+
+/** O histórico com a versão nova no fim (a mesma versão não entra duas vezes). */
+export function withHistory(history, contract) {
+  const list = Array.isArray(history) ? history : [];
+  if (!contract || list.some(h => h.version === contract.version)) return list;
+  return [...list, contract].slice(-HISTORY_MAX);
+}
+
+/** O contrato em vigor, ou null. */
+export function contractOf(gym) {
+  const c = gym?.contract;
+  return c && typeof c.text === 'string' && c.text && Number.isInteger(c.version) && c.version > 0 ? c : null;
+}
+
+/** O último aceite de um aluno, ou null. */
+export function lastAccept(accepts, studentId) {
+  let found = null;
+  for (const a of accepts || []) if (a.studentId === studentId && (!found || a.at >= found.at)) found = a;
+  return found;
+}
+
+/** Se o aluno já aceitou a versão em vigor. Sem contrato, não há nada a aceitar. */
+export function hasAccepted(contract, accepts, studentId) {
+  if (!contract) return true;
+  return lastAccept(accepts, studentId)?.version === contract.version;
+}
+
+/** O aceite do aluno, guardado ao lado dos anteriores (e com a cópia do texto aceito). */
+export function recordAccept(accepts, { contract, student, at }) {
+  const list = Array.isArray(accepts) ? accepts : [];
+  if (lastAccept(list, student.id)?.version === contract.version) return list;
+  return [...list, { studentId: student.id, email: student.email || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at }].slice(-ACCEPTS_MAX);
+}

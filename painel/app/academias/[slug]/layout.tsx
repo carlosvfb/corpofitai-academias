@@ -23,6 +23,7 @@ export default async function GymLayout({ children, params }: { children: React.
     { href: `${base}/catraca`, label: 'Catraca' },
     { href: `${base}/planos`, label: 'Planos' },
     { href: `${base}/equipamentos`, label: 'Equipamentos' },
+    { href: `${base}/contrato`, label: 'Contrato' },
     { href: `${base}/equipe`, label: 'Equipe' }
   ]
 

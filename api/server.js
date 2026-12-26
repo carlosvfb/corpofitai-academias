@@ -56,6 +56,7 @@ import { paymentRoutes } from './gyms/payment-routes.js';
 import { staffRoutes } from './gyms/staff-routes.js';
 import { planRoutes } from './gyms/plan-routes.js';
 import { equipmentRoutes } from './gyms/equipment-routes.js';
+import { contractRoutes } from './gyms/contract-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
 import { claimStaffInvites, gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
 import { PROFESSOR_SCOPES, SOURCE as GYM_TRAINER_SOURCE, gymTrainerSnapshot } from './gyms/trainers-bridge.js';
@@ -3838,6 +3839,7 @@ const routes = {
   ...staffRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb }),
   ...planRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
+  ...contractRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...turnstileRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, secret: SECRET, now: Date.now }),
   ...myGymsRoutes({ json, readSession, isAdmin, db: () => db }),
   ...brandRoutes({ json, db: () => db, panelUrl: () => process.env.PANEL_URL || '' }),
