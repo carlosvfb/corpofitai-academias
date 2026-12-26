@@ -16,7 +16,7 @@
  *   contas dos alunos (db.users + o estado de cada uma), quando a conta é só desta academia
  *   Vercel Blob: logo e APK (o painel apaga, pelo caminho guardado no cadastro) */
 
-export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions'];
+export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions', 'gymSignedContracts'];
 // Chaves por academia que não são listas: apagadas junto, exportadas só no resumo.
 export const GYM_OBJECT_KEYS = ['gymMp'];
 
@@ -76,7 +76,7 @@ export function withoutGym(db, gymId) {
 }
 
 /** As pastas do Vercel Blob da academia (logo e APKs), que o painel apaga por inteiro. */
-export const blobPrefixesOf = gymId => [`logos/${gymId}/`, `apks/${gymId}/`];
+export const blobPrefixesOf = gymId => [`logos/${gymId}/`, `apks/${gymId}/`, `contratos/${gymId}/`];
 
 /** O texto que o super-admin digita para confirmar: o endereço (slug) da academia. */
 export const eraseConfirmed = (gym, typed) => typeof typed === 'string' && typed.trim() === gym.slug;

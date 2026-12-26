@@ -68,7 +68,9 @@ export default function Mensalidades() {
                 </div>
                 {r.paid
                   ? <span className="badge badge-ok">Pago</span>
-                  : <button className="btn btn-sm" onClick={() => setStudentId(r.studentId)}>Registrar</button>}
+                  : canRegister
+                    ? <button className="btn btn-sm" onClick={() => setStudentId(r.studentId)}>Registrar</button>
+                    : <span className="badge badge-warn">Em aberto</span>}
               </li>
             ))}
           </ul>

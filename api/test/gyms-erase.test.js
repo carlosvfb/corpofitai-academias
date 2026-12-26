@@ -25,6 +25,7 @@ const fresh = () => ({
   gymContractAccepts: { g1: [{ studentId: 's1', version: 1 }] },
   gymConsents: { g1: [{ studentId: 's1', kind: 'health', granted: true, at: 1 }] },
   gymSubscriptions: { g1: [{ id: 'sub1', studentId: 's1', preapprovalId: 'pre1', status: 'cancelled' }] },
+  gymSignedContracts: { g1: [{ id: 'sc1', studentId: 's1', pathname: 'contratos/g1/s1-abc.pdf', at: 1 }] },
   gymMp: { g1: { userId: '777', access: 'v1.sealed.secret', refresh: 'v1.sealed.refresh', connectedAt: 5 } }
 });
 const isAdmin = u => u.admin === true;
@@ -52,7 +53,7 @@ test('erasing leaves the other gyms untouched and does not change the db it was 
   for (const k of GYM_KEYS) assert.equal('g1' in (next[k] || {}), false, k);
   assert.deepEqual(next.gymPayments, { g2: [{ id: 'p9' }] });
   assert.equal(db.gyms.length, 2);
-  assert.deepEqual(blobPrefixesOf('g1'), ['logos/g1/', 'apks/g1/']);
+  assert.deepEqual(blobPrefixesOf('g1'), ['logos/g1/', 'apks/g1/', 'contratos/g1/']);
   assert.equal(eraseConfirmed(db.gyms[0], ' alfa '), true);
   assert.equal(eraseConfirmed(db.gyms[0], 'Alfa'), false);
 });
@@ -85,7 +86,7 @@ test('erasing needs the gym paused and its slug typed, then removes everything o
   assert.deepEqual(h.state.removed, ['u_ana']);
   assert.deepEqual(h.state.db.gyms.map(g => g.id), ['g2']);
   assert.equal('g1' in h.state.db.gymStudents, false);
-  assert.deepEqual(ok.body.blobPrefixes, ['logos/g1/', 'apks/g1/']);
+  assert.deepEqual(ok.body.blobPrefixes, ['logos/g1/', 'apks/g1/', 'contratos/g1/']);
   assert.ok(h.state.audits.includes('admin.academia.excluir'));
 });
 

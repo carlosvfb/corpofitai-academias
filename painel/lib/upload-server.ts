@@ -9,6 +9,7 @@ import { handleUploadPresigned, type HandleUploadPresignedBody } from '@vercel/b
 import { isSameOrigin } from './bff.ts'
 import { parseClientPayload } from './apk.ts'
 import { adminSession, blobConfigured, findAdminGym } from './apk-server.ts'
+import { readApiSession, getMe } from './session.ts'
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status })
 const TOKEN_MINUTES = 60
@@ -18,12 +19,20 @@ export type UploadRule = {
   contentTypes: string[]
   maxBytes: number
   isPathFor: (gymId: string, pathname: string) => boolean
+  staff?: boolean                     // true: a equipe da academia (gerente, recepção) também envia
+}
+
+/** A sessão de quem pode enviar para esta academia: o super-admin, ou (staff) a equipe dela. */
+async function uploaderFor(gymId: string, staff: boolean): Promise<boolean> {
+  if (!staff) { const s = await adminSession(); return !!s && !!await findAdminGym(s, gymId) }
+  if (!await readApiSession()) return false
+  const me = await getMe()
+  return !!me?.gyms.some(g => g.id === gymId)
 }
 
 export async function signedUpload(req: NextRequest, rule: UploadRule) {
   if (!isSameOrigin(req.headers, req.headers.get('host'))) return fail(403, 'Pedido de outra origem recusado.')
-  const session = await adminSession()
-  if (!session) return fail(403, `Só o administrador envia ${rule.label}.`)
+  if (!rule.staff && !await adminSession()) return fail(403, `Só o administrador envia ${rule.label}.`)
   if (!blobConfigured()) return fail(503, 'O armazenamento de arquivos (Vercel Blob) não está ligado a este projeto.')
 
   const body = await req.json().catch(() => null) as HandleUploadPresignedBody | null
@@ -38,7 +47,7 @@ export async function signedUpload(req: NextRequest, rule: UploadRule) {
         const payload = parseClientPayload(clientPayload)
         if (!payload) throw new Error('academia não informada')
         if (!rule.isPathFor(payload.gymId, pathname)) throw new Error('caminho fora da pasta da academia')
-        if (!await findAdminGym(session, payload.gymId)) throw new Error('academia não encontrada')
+        if (!await uploaderFor(payload.gymId, !!rule.staff)) throw new Error('academia não encontrada')
         const validUntil = Date.now() + TOKEN_MINUTES * 60_000
         const limits = { allowedContentTypes: rule.contentTypes, maximumSizeInBytes: rule.maxBytes, validUntil }
         const token = await issueSignedToken({ pathname, operations: ['put'], ...limits })

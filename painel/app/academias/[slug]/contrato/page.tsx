@@ -7,13 +7,14 @@ import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import { canManage } from '@/lib/labels.ts'
 import type { GymContract, ContractRow } from '@/lib/types.ts'
+import SignedContractCell from '@/components/SignedContractCell.tsx'
 
 const MIN = 50
 const MAX = 40000
 const when = (ms: number) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export default function Contrato() {
-  const { name, role, slug } = useGym()
+  const { id: gymId, name, role, slug } = useGym()
   const manager = canManage(role)
   const { data, error, setError, reload } = useGymData<{ contract: GymContract | null; students: ContractRow[] }>('/api/academia/contrato')
   const post = useGymPost()
@@ -74,22 +75,24 @@ export default function Contrato() {
             </div>
           )}
           {contract && <p className="muted" style={{ marginTop: 10 }}>Versão {contract.version}, de {when(contract.updatedAt)}.</p>}
+          {contract && <Link className="btn" style={{ marginTop: 10 }} href={`/academias/${slug}/contrato/imprimir`}>Imprimir contrato</Link>}
         </section>
         <section className="card" aria-labelledby="aceites">
           <h2 id="aceites" className="display">Aceites</h2>
-          {!contract && <p className="empty">Sem contrato, nenhum aluno precisa aceitar nada.</p>}
-          {contract && rows.length === 0 && <p className="empty">Nenhum aluno ativo.</p>}
-          {contract && (
+          {!contract && <p className="muted">Sem contrato no sistema, nenhum aluno precisa aceitar nada no app. Contratos assinados em papel podem ser guardados aqui mesmo assim.</p>}
+          {data && rows.length === 0 && <p className="empty">Nenhum aluno ativo.</p>}
+          {data && (
             <ul className="rows">
               {rows.map(r => (
                 <li key={r.id} className="row">
                   <div className="grow"><strong>{r.name}</strong>{r.minor && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor{r.guardianName ? ` · ${r.guardianName}` : ''}</span>}<div className="sub">{r.email} · Dados de saúde: {r.health === 'granted' ? 'autorizados' : r.health === 'denied' ? 'não autorizados' : 'sem resposta'}</div></div>
-                  {current(r)
+                  {contract && (current(r)
                     ? <span className="badge badge-ok">Aceitou em {when(r.at)}</span>
                     : r.version
                       ? <span className="badge badge-warn">Aceitou a versão {r.version}</span>
-                      : <span className="badge badge-bad">Ainda não aceitou</span>}
+                      : <span className="badge badge-bad">Ainda não aceitou</span>)}
                   {r.version > 0 && <Link className="btn btn-sm btn-ghost" href={`/academias/${slug}/contrato/comprovante?aluno=${encodeURIComponent(r.id)}`}>Comprovante</Link>}
+                  <SignedContractCell gymId={gymId} studentId={r.id} studentName={r.name} signed={r.signed || null} onError={setError} onDone={async msg => { setError(''); setNotice(msg); await reload() }} />
                 </li>
               ))}
             </ul>

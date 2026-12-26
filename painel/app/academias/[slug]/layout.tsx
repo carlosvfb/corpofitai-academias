@@ -44,7 +44,7 @@ export default async function GymLayout({ children, params }: { children: React.
         </div>
       </aside>
       <main className="main">
-        <GymProvider value={{ slug: gym.slug, name: gym.name, role: gym.role }}>{children}</GymProvider>
+        <GymProvider value={{ id: gym.id, slug: gym.slug, name: gym.name, role: gym.role, logoUrl: gym.logoUrl || '' }}>{children}</GymProvider>
       </main>
     </div>
   )

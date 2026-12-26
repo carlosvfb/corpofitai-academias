@@ -6,6 +6,7 @@ import { canManageGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
 import { parseContractText, nextContract, withHistory, contractOf, hasAccepted, lastAccept, recordAccept, proofFor, parseGuardian, lastConsent, recordConsent } from './contract.js';
 import { isMinor } from './students.js';
+import { parseSignedUpload, signedOf } from './signed-contracts.js';
 
 const lower = v => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 // O IP de quem aceitou: o que o proxy da frente (Vercel, nginx) escreve, senão o socket.
@@ -20,6 +21,7 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
   };
   const accepts = gymId => db().gymContractAccepts?.[gymId] || [];
   const consents = gymId => db().gymConsents?.[gymId] || [];
+  const signed = gymId => db().gymSignedContracts?.[gymId] || [];
   const students = gymId => db().gymStudents?.[gymId] || [];
   const staffGuard = (req, res) => {
     const user = readSession(req);
@@ -49,7 +51,8 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       const rows = students(ctx.gym.id).filter(s => s.status !== 'CANCELLED').map(s => {
         const last = lastAccept(list, s.id);
         const health = lastConsent(consents(ctx.gym.id), s.id);
-        return { id: s.id, name: s.name || '', email: s.email || '', version: last?.version || 0, at: last?.at || 0, by: last?.by || '', minor: isMinor(s, now()), guardianName: s.guardian?.name || '', health: health ? (health.granted ? 'granted' : 'denied') : 'none' };
+        const files = signedOf(signed(ctx.gym.id), s.id);
+        return { id: s.id, name: s.name || '', email: s.email || '', version: last?.version || 0, at: last?.at || 0, by: last?.by || '', minor: isMinor(s, now()), guardianName: s.guardian?.name || '', health: health ? (health.granted ? 'granted' : 'denied') : 'none', signed: files.length ? { count: files.length, at: files[0].at, pathname: files[0].pathname, fileName: files[0].fileName } : null };
       });
       json(res, 200, { contract, students: rows });
     },
@@ -65,6 +68,27 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       saveDb();
       audit(req, 'academia.contrato', { user: ctx.user, msg: `${ctx.gym.slug}: ${contract ? 'versão ' + contract.version : 'sem contrato'}` });
       json(res, 200, { ok: true, contract });
+    },
+
+    // Um contrato assinado em papel que a equipe acabou de enviar ao Blob (o painel confere o arquivo).
+    'POST /api/academia/contrato/assinado': async (req, res) => {
+      const ctx = staffGuard(req, res);
+      if (!ctx) return;
+      const parsed = parseSignedUpload(await readBody(req) || {}, { gymId: ctx.gym.id, students: students(ctx.gym.id) });
+      if (!parsed.ok) return json(res, parsed.code === 'not-found' ? 404 : 400, { error: parsed.error, code: parsed.code });
+      const row = { id: `sc_${now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`, ...parsed.value, at: now(), by: ctx.user.id };
+      db().gymSignedContracts = { ...(db().gymSignedContracts || {}), [ctx.gym.id]: [...signed(ctx.gym.id), row] };
+      saveDb();
+      audit(req, 'academia.contrato.assinado', { user: ctx.user, msg: `${ctx.gym.slug}: ${row.studentId}` });
+      json(res, 200, { ok: true, file: row });
+    },
+
+    // Todos os contratos assinados enviados de um aluno, do mais novo ao mais antigo.
+    'GET /api/academia/contrato/assinados': async (req, res) => {
+      const ctx = staffGuard(req, res);
+      if (!ctx) return;
+      const studentId = new URL(req.url, 'http://x').searchParams.get('aluno') || '';
+      json(res, 200, { files: signedOf(signed(ctx.gym.id), studentId) });
     },
 
     // O comprovante de um aluno, para imprimir ou guardar: cada aceite, de onde veio e o texto aceito.
