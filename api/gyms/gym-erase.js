@@ -11,10 +11,17 @@
  *   db.gymEquipment[gymId]         aparelhos
  *   db.gymContractAccepts[gymId]   aceites do contrato
  *   db.gymConsents[gymId]          consentimentos (dados de saúde)
+ *   db.gymSubscriptions[gymId]     assinaturas do Mercado Pago (débito automático)
+ *   db.gymMp[gymId]                a conexão com o Mercado Pago (tokens selados: nunca exportados)
  *   contas dos alunos (db.users + o estado de cada uma), quando a conta é só desta academia
  *   Vercel Blob: logo e APK (o painel apaga, pelo caminho guardado no cadastro) */
 
-export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents'];
+export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions'];
+// Chaves por academia que não são listas: apagadas junto, exportadas só no resumo.
+export const GYM_OBJECT_KEYS = ['gymMp'];
+
+/** Assinaturas que ainda cobram o aluno: precisam ser canceladas antes de apagar a academia. */
+export const liveSubscriptions = (db, gymId) => (db?.gymSubscriptions?.[gymId] || []).filter(s => s.status === 'authorized' || s.status === 'paused' || s.status === 'pending');
 // Para apagar, a academia precisa estar pausada antes: ninguém apaga uma academia em uso por engano.
 export const ERASE_NEEDS_PAUSE = true;
 
@@ -52,6 +59,7 @@ export function exportGym(db, gym, { at, accounts = [], stateOf = () => null }) 
     exportedAt: new Date(at).toISOString(),
     gym: { ...gym, staff: (gym.staff || []).map(s => ({ ...s, ...person(s.userId) })) },
     ...gymRecords(db, gym.id),
+    mercadoPago: db?.gymMp?.[gym.id] ? { sellerId: db.gymMp[gym.id].userId || '', connectedAt: db.gymMp[gym.id].connectedAt || 0 } : null,
     studentAccounts: accounts.map(u => ({ id: u.id, name: u.name || '', email: u.email || '', created: u.created || null, state: stateOf(u.id) }))
   };
 }
@@ -59,7 +67,7 @@ export function exportGym(db, gym, { at, accounts = [], stateOf = () => null }) 
 /** O db sem a academia: o cadastro e todas as chaves dela. Não muda o db recebido. */
 export function withoutGym(db, gymId) {
   const next = { ...db, gyms: (db.gyms || []).filter(g => g.id !== gymId) };
-  for (const k of GYM_KEYS) {
+  for (const k of [...GYM_KEYS, ...GYM_OBJECT_KEYS]) {
     if (!db[k] || !(gymId in db[k])) continue;
     const { [gymId]: _gone, ...rest } = db[k];
     next[k] = rest;

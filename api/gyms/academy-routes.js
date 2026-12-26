@@ -48,6 +48,10 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
       const ctx = guard(req, res);
       if (!ctx) return;
       const body = await readBody(req) || {};
+      // Cancelar a matrícula com débito automático ligado deixaria o aluno sendo cobrado.
+      if (String(body.status) === 'CANCELLED' && (db().gymSubscriptions?.[ctx.gym.id] || []).some(s => s.studentId === String(body.id || '') && (s.status === 'authorized' || s.status === 'paused'))) {
+        return json(res, 409, { error: 'cancele o débito automático desse aluno antes de cancelar a matrícula', code: 'live-subscription' });
+      }
       try {
         const out = setStatus(bucket(ctx.gym.id), String(body.id || ''), String(body.status || ''), { now: now() });
         store(ctx.gym.id, out.students);

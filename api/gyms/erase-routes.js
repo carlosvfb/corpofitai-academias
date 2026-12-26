@@ -3,7 +3,7 @@
  *   POST /api/admin/academias/excluir       { id, confirm: <slug>, removeAccounts }  apaga tudo
  * Para apagar, a academia precisa estar pausada e o slug digitado. Os arquivos do Blob (logo e
  * APKs) o painel apaga depois, pelas pastas que a resposta devolve. */
-import { exportGym, studentAccountsOnlyHere, withoutGym, GYM_KEYS, blobPrefixesOf, eraseConfirmed } from './gym-erase.js';
+import { exportGym, studentAccountsOnlyHere, withoutGym, GYM_KEYS, blobPrefixesOf, eraseConfirmed, liveSubscriptions } from './gym-erase.js';
 import { findGym } from './registry.js';
 
 export function eraseRoutes({ json, readBody, requireAdmin, isAdmin, audit, db, saveDb, readState, removeAccount, now = Date.now }) {
@@ -41,6 +41,9 @@ export function eraseRoutes({ json, readBody, requireAdmin, isAdmin, audit, db, 
       const gym = findGym(db().gyms, typeof body.id === 'string' ? body.id : '');
       if (!gym) return json(res, 404, { error: 'academia não encontrada', code: 'not-found' });
       if (gym.status !== 'paused') return json(res, 409, { error: 'pause a academia antes de apagar', code: 'not-paused' });
+      // Débito automático ainda ligado continuaria cobrando o aluno na conta da academia.
+      const live = liveSubscriptions(db(), gym.id);
+      if (live.length) return json(res, 409, { error: `cancele antes os ${live.length} débitos automáticos ativos (Alunos, Mercado Pago)`, code: 'live-subscriptions', count: live.length });
       if (!eraseConfirmed(gym, body.confirm)) return json(res, 400, { error: `digite ${gym.slug} para confirmar`, code: 'confirm' });
       const accounts = body.removeAccounts === true ? studentAccountsOnlyHere(db(), gym, { isAdmin }) : [];
       for (const u of accounts) removeAccount(u);

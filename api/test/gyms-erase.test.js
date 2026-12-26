@@ -23,7 +23,9 @@ const fresh = () => ({
   gymPlans: { g1: [{ id: 'pl1' }] },
   gymEquipment: { g1: [{ id: 'q1' }] },
   gymContractAccepts: { g1: [{ studentId: 's1', version: 1 }] },
-  gymConsents: { g1: [{ studentId: 's1', kind: 'health', granted: true, at: 1 }] }
+  gymConsents: { g1: [{ studentId: 's1', kind: 'health', granted: true, at: 1 }] },
+  gymSubscriptions: { g1: [{ id: 'sub1', studentId: 's1', preapprovalId: 'pre1', status: 'cancelled' }] },
+  gymMp: { g1: { userId: '777', access: 'v1.sealed.secret', refresh: 'v1.sealed.refresh', connectedAt: 5 } }
 });
 const isAdmin = u => u.admin === true;
 
@@ -113,5 +115,22 @@ test('only a server admin can export or erase', async () => {
   const res = {};
   await h.routes['POST /api/admin/academias/excluir']({ body: { id: 'g1', confirm: 'alfa' } }, res);
   assert.equal(res.code, 403);
+  assert.equal(h.state.db.gyms.length, 2);
+});
+
+test('the export never carries the Mercado Pago tokens, and erasing removes the connection', () => {
+  const db = fresh();
+  const out = exportGym(db, db.gyms[0], { at: 0 });
+  assert.deepEqual(out.mercadoPago, { sellerId: '777', connectedAt: 5 });
+  assert.equal(JSON.stringify(out).includes('sealed'), false);
+  assert.equal('g1' in withoutGym(db, 'g1').gymMp, false);
+});
+
+test('a gym with an automatic debit still running cannot be erased', async () => {
+  const h = harness();
+  h.state.db.gymSubscriptions.g1[0].status = 'authorized';
+  const res = {};
+  await h.routes['POST /api/admin/academias/excluir']({ body: { id: 'g1', confirm: 'alfa' } }, res);
+  assert.equal(res.body.code, 'live-subscriptions');
   assert.equal(h.state.db.gyms.length, 2);
 });

@@ -1,0 +1,173 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { mpKey, addState, consumeState, connectionFrom, publicConnection, sellerToken, preapprovalBody, recordMpPayment, verifySignature, periodOf, externalRef } from '../gyms/mp.js';
+import { mpRoutes } from '../gyms/mp-routes.js';
+
+const SECRET = 'x'.repeat(40);
+const key = mpKey(SECRET);
+const NOW = Date.parse('2026-12-20T15:00:00Z');
+
+test('oauth state is single use and expires', () => {
+  const { state, states } = addState([], { gymId: 'g1', userId: 'u1', now: NOW });
+  assert.equal(consumeState(states, state, NOW + 11 * 60e3).entry, null);
+  const first = consumeState(states, state, NOW + 1000);
+  assert.equal(first.entry.gymId, 'g1');
+  assert.equal(consumeState(first.states, state, NOW + 2000).entry, null);
+});
+
+test('tokens are sealed and the public view never shows them', () => {
+  const conn = connectionFrom({ access_token: 'APP_USR-secret', refresh_token: 'TG-r', user_id: 77, public_key: 'APP_USR-pub', expires_in: 15552000 }, { key, gymId: 'g1', now: NOW, by: 'u1' });
+  assert.equal(JSON.stringify(conn).includes('APP_USR-secret'), false);
+  const pub = publicConnection(conn, NOW);
+  assert.equal(pub.connected, true);
+  assert.equal(pub.publicKey, 'APP_USR-pub');
+  assert.equal(JSON.stringify(pub).includes('TG-r'), false);
+});
+
+test('a sealed token copied to another gym does not open', async () => {
+  const conn = connectionFrom({ access_token: 'APP_USR-secret', user_id: 1 }, { key, gymId: 'g1', now: NOW });
+  const out = await sellerToken({ conn, key, gymId: 'g2', cfg: {}, fetchImpl: null, now: NOW });
+  assert.equal(out.token, null);
+  assert.equal(out.conn.needsReauth, true);
+});
+
+test('the token is renewed near expiry and the new refresh token replaces the old', async () => {
+  const conn = connectionFrom({ access_token: 'old', refresh_token: 'r1', user_id: 1, expires_in: 3600 }, { key, gymId: 'g1', now: NOW });
+  let sent = null;
+  const fetchImpl = async (_u, o) => { sent = JSON.parse(o.body); return { ok: true, status: 200, text: async () => JSON.stringify({ access_token: 'new', refresh_token: 'r2', user_id: 1, expires_in: 15552000 }) }; };
+  const out = await sellerToken({ conn, key, gymId: 'g1', cfg: { appId: 'a', clientSecret: 's' }, fetchImpl, now: NOW });
+  assert.equal(sent.grant_type, 'refresh_token');
+  assert.equal(sent.refresh_token, 'r1');
+  assert.equal(out.token, 'new');
+});
+
+test('a card typed at the desk makes an authorized subscription; without it, pending', () => {
+  const base = { gym: { name: 'Demo Fit' }, student: { email: 'a@b.com' }, priceCents: 12990, planName: 'Mensal', externalReference: 'cf_1', backUrl: 'https://x/r' };
+  const desk = preapprovalBody({ ...base, cardTokenId: 'tok_abcdef12' });
+  assert.equal(desk.status, 'authorized');
+  assert.equal(desk.card_token_id, 'tok_abcdef12');
+  assert.equal(desk.auto_recurring.transaction_amount, 129.9);
+  const link = preapprovalBody(base);
+  assert.equal(link.status, 'pending');
+  assert.equal('card_token_id' in link, false);
+  assert.throws(() => preapprovalBody({ ...base, priceCents: 0 }), /valor/);
+});
+
+test('a charge is recorded once, and moves to the next open month when this one was paid at the desk', () => {
+  const paid = [{ studentId: 's1', period: '2026-12', method: 'PIX' }];
+  const a = recordMpPayment(paid, { studentId: 's1', mpPaymentId: 99, amount: 129.9, dateIso: '2026-12-20T10:00:00Z', id: 'p1', now: NOW });
+  assert.equal(a.payment.period, '2027-01');
+  assert.equal(a.payment.amountCents, 12990);
+  assert.equal(recordMpPayment(a.payments, { studentId: 's1', mpPaymentId: 99, amount: 129.9, dateIso: '2026-12-20', id: 'p2', now: NOW }).payment, null);
+  assert.equal(periodOf('2027-01-01T01:00:00Z'), '2026-12');
+});
+
+test('webhook signature follows the documented manifest', () => {
+  const secret = 'whsec';
+  const ts = '1700000000';
+  const v1 = crypto.createHmac('sha256', secret).update(`id:abc123;request-id:req-1;ts:${ts};`).digest('hex');
+  assert.equal(verifySignature({ secret, xSignature: `ts=${ts},v1=${v1}`, xRequestId: 'req-1', dataId: 'ABC123' }), true);
+  assert.equal(verifySignature({ secret, xSignature: `ts=${ts},v1=${v1}`, xRequestId: 'req-2', dataId: 'ABC123' }), false);
+  assert.equal(verifySignature({ secret, xSignature: '', dataId: 'x' }), false);
+});
+
+test('external reference is short and safe', () => {
+  const r = externalRef('g_1!', 's/2');
+  assert.match(r, /^[A-Za-z0-9_-]{1,64}$/);
+});
+
+/* ---------- rotas ---------- */
+function harness({ responses = {}, role = 'reception' } = {}) {
+  const state = { db: {
+    gyms: [{ id: 'g1', slug: 'demo', name: 'Demo Fit', staff: [{ userId: 'm1', role: 'manager' }, { userId: 'r1', role }] }],
+    gymStudents: { g1: [{ id: 's1', name: 'Ana', email: 'ana@x.com', planName: 'Mensal', status: 'ACTIVE' }] },
+    gymPlans: { g1: [{ name: 'Mensal', priceCents: 12990, active: true }] },
+    gymPayments: { g1: [] }
+  } };
+  state.db.gymMp = { g1: connectionFrom({ access_token: 'APP_USR-seller', user_id: 555, public_key: 'APP_USR-pub', expires_in: 15552000 }, { key, gymId: 'g1', now: NOW }) };
+  const calls = [];
+  const fetchImpl = async (url, o = {}) => {
+    calls.push({ url, method: o.method || 'GET', body: o.body ? JSON.parse(o.body) : null, auth: o.headers?.Authorization });
+    const k = `${o.method || 'GET'} ${url.replace('https://api.mercadopago.com', '').split('?')[0]}`;
+    const r = responses[k] || { status: 404, body: {} };
+    return { ok: r.status < 300, status: r.status, text: async () => JSON.stringify(r.body) };
+  };
+  let user = { id: 'r1', email: 'r@x.com' };
+  const routes = mpRoutes({
+    json: (res, code, body) => { res.code = code; res.body = body; },
+    readBody: async req => req.body, readSession: () => user, isAdmin: () => false, audit: () => {},
+    db: () => state.db, saveDb: () => {}, secret: SECRET, fetchImpl, now: () => NOW,
+    env: { MP_APP_ID: 'app', MP_CLIENT_SECRET: 'cs', MP_OAUTH_REDIRECT_URI: 'https://api.test/api/mp/oauth/callback', MP_WEBHOOK_SECRET: '' }
+  });
+  return { state, calls, routes, as: u => { user = u; } };
+}
+const call = async (h, key, url, body, headers = {}) => { const res = { writeHead() {}, end() {} }; await h.routes[key]({ url, body, headers }, res); return res; };
+
+test('reception creates an active automatic debit from the card token, with the plan price and the gym token', async () => {
+  const h = harness({ responses: { 'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized', auto_recurring: { transaction_amount: 129.9 }, next_payment_date: '2027-01-20' } } } });
+  const res = await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234', amount: 1 });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.status, 'authorized');
+  const sent = h.calls[0];
+  assert.equal(sent.auth, 'Bearer APP_USR-seller');
+  assert.equal(sent.body.auto_recurring.transaction_amount, 129.9);
+  assert.equal(sent.body.card_token_id, 'tok_abcdef1234');
+  assert.equal(JSON.stringify(h.state.db).includes('tok_abcdef1234'), false);
+});
+
+test('an invalid card token is refused before calling Mercado Pago', async () => {
+  const h = harness();
+  const res = await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'bad token!' });
+  assert.equal(res.code, 400);
+  assert.equal(h.calls.length, 0);
+});
+
+test('only the manager connects the account', async () => {
+  const h = harness();
+  const res = await call(h, 'POST /api/academia/mercadopago/conectar', '/api/academia/mercadopago/conectar?gym=demo', {});
+  assert.equal(res.code, 403);
+  h.as({ id: 'm1' });
+  const ok = await call(h, 'POST /api/academia/mercadopago/conectar', '/api/academia/mercadopago/conectar?gym=demo', {});
+  assert.match(ok.body.url, /^https:\/\/auth\.mercadopago\.com\/authorization\?/);
+});
+
+test('the webhook re-reads the charge with the gym token and marks the month paid once', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'GET /authorized_payments/ap1': { status: 200, body: { id: 'ap1', preapproval_id: 'pre1', transaction_amount: 129.9, debit_date: '2026-12-20T12:00:00Z', payment: { id: 9001, status: 'approved' } } }
+  } });
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  for (let i = 0; i < 2; i++) await call(h, 'POST /api/mp/webhook', '/api/mp/webhook?type=subscription_authorized_payment&data.id=ap1', { type: 'subscription_authorized_payment', user_id: 555, data: { id: 'ap1' } });
+  const pays = h.state.db.gymPayments.g1;
+  assert.equal(pays.length, 1);
+  assert.deepEqual([pays[0].period, pays[0].method, pays[0].amountCents], ['2026-12', 'MERCADOPAGO', 12990]);
+});
+
+test('a webhook from an unknown seller changes nothing', async () => {
+  const h = harness();
+  const res = await call(h, 'POST /api/mp/webhook', '/api/mp/webhook?type=payment&data.id=1', { user_id: 999, data: { id: '1' } });
+  assert.equal(res.body.ignored, 'unknown-seller');
+  assert.equal(h.calls.length, 0);
+});
+
+test('a bad webhook signature is refused when the secret is set', async () => {
+  const h = harness();
+  const routes = mpRoutes({ json: (res, c, b) => { res.code = c; res.body = b; }, readBody: async r => r.body, readSession: () => null, isAdmin: () => false, audit: () => {}, db: () => h.state.db, saveDb: () => {}, secret: SECRET, fetchImpl: async () => { throw new Error('no'); }, env: { MP_WEBHOOK_SECRET: 's' } });
+  const res = {};
+  await routes['POST /api/mp/webhook']({ url: '/api/mp/webhook?data.id=1', body: {}, headers: { 'x-signature': 'ts=1,v1=' + '0'.repeat(64) } }, res);
+  assert.equal(res.code, 401);
+});
+
+test('cancel goes to Mercado Pago and the status follows', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'PUT /preapproval/pre1': { status: 200, body: { id: 'pre1', status: 'cancelled' } }
+  } });
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  const res = await call(h, 'POST /api/academia/assinaturas/acao', '/api/academia/assinaturas/acao?gym=demo', { studentId: 's1', action: 'cancel' });
+  assert.equal(res.code, 200);
+  assert.equal(res.body.student.subscription.status, 'cancelled');
+  const bad = await call(h, 'POST /api/academia/assinaturas/acao', '/api/academia/assinaturas/acao?gym=demo', { studentId: 's1', action: 'authorized' });
+  assert.equal(bad.code, 400);
+});

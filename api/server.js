@@ -59,6 +59,7 @@ import { equipmentRoutes } from './gyms/equipment-routes.js';
 import { contractRoutes } from './gyms/contract-routes.js';
 import { healthAllowed } from './gyms/contract.js';
 import { eraseRoutes } from './gyms/erase-routes.js';
+import { mpRoutes } from './gyms/mp-routes.js';
 import { turnstileRoutes } from './gyms/turnstile-routes.js';
 import { claimStaffInvites, gymSignupAllowed, studentResetTarget } from './gyms/signup-gate.js';
 import { PROFESSOR_SCOPES, SOURCE as GYM_TRAINER_SOURCE, gymTrainerSnapshot } from './gyms/trainers-bridge.js';
@@ -3837,6 +3838,7 @@ const routes = {
   ...withGymTrainerSync(trainerApi.routes),
   ...gymRoutes({ json, readBody, requireAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...eraseRoutes({ json, readBody, requireAdmin, isAdmin, audit, db: () => db, saveDb, readState, removeAccount, now: Date.now }),
+  ...mpRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, secret: SECRET, panelUrl: () => process.env.PANEL_URL || '' }),
   ...academyRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...paymentRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb, now: Date.now }),
   ...staffRoutes({ json, readBody, readSession, isAdmin, audit, db: () => db, saveDb }),

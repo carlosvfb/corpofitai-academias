@@ -6,6 +6,7 @@ import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
 import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
+import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
 
 const EMPTY = { name: '', email: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
 const BADGE: Record<string, string> = { ACTIVE: 'badge-ok', ENROLLED: 'badge-brand', SUSPENDED: 'badge-warn', CANCELLED: 'badge-bad' }
@@ -15,6 +16,7 @@ export default function Alunos() {
   const { data, error, setError, reload } = useGymData<{ students: Student[] }>('/api/academia/alunos')
   const plans = useGymData<{ plans: Plan[] }>('/api/academia/planos')
   const post = useGymPost()
+  const debits = useDebits()
   const [form, setForm] = useState(EMPTY)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useState('')
@@ -36,7 +38,7 @@ export default function Alunos() {
 
   async function changeStatus(student: Student, status: string) {
     setError(''); setNotice('')
-    try { await post('/api/academia/alunos/status', { id: student.id, status }); await reload() }
+    try { await post('/api/academia/alunos/status', { id: student.id, status }); await reload(); await debits.reload() }
     catch (err) { setError((err as Error).message) }
   }
 
@@ -82,6 +84,7 @@ export default function Alunos() {
     <>
       <PageHead eyebrow={name} title="Alunos" />
       <Notices error={error} notice={notice} />
+      <MpBar connection={debits.data?.connection} syncing={debits.syncing} onSync={debits.sync} onError={setError} />
       <div className="grid grid-2">
         <section className="card" aria-label="Lista de alunos">
           <div className="field"><label htmlFor="busca">Buscar</label><input id="busca" className="input" placeholder="Nome ou e-mail" value={query} onChange={e => setQuery(e.target.value)} /></div>
@@ -89,7 +92,7 @@ export default function Alunos() {
           <ul className="rows">
             {list.map(s => (
               <li key={s.id} className="row">
-                <div className="grow"><strong>{s.name}</strong>{s.guardian && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor · {s.guardian.name}</span>}<div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div></div>
+                <div className="grow"><strong>{s.name}</strong>{s.guardian && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor · {s.guardian.name}</span>}<div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div><DebitCell debit={debits.byStudent.get(s.id)} connection={debits.data?.connection} onChanged={debits.reload} onError={setError} onNotice={setNotice} /></div>
                 <span className={`badge ${BADGE[s.status] || ''}`}>{STUDENT_STATUS[s.status] || s.status}</span>
                 <div className="actions">
                   {studentActions(s.status).map(([to, label]) => (
