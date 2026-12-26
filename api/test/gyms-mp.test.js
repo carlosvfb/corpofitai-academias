@@ -216,3 +216,43 @@ test('card refusals are explained in Portuguese', () => {
   assert.match(refusalMessage({ message: 'something else' }), /recusou: something else/);
   assert.match(refusalMessage(null), /recusou o cartão/);
 });
+
+test('an approved card charge for this month makes an enrolled student active', async () => {
+  const h = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'GET /authorized_payments/ap1': { status: 200, body: { id: 'ap1', preapproval_id: 'pre1', transaction_amount: 129.9, debit_date: '2026-12-20T12:00:00Z', payment: { id: 9001, status: 'approved' } } }
+  } });
+  h.state.db.gymStudents.g1[0].status = 'ENROLLED';
+  await call(h, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  await call(h, 'POST /api/mp/webhook', '/api/mp/webhook?type=subscription_authorized_payment&data.id=ap1', { user_id: 555, data: { id: 'ap1' } });
+  assert.equal(h.state.db.gymStudents.g1[0].status, 'ACTIVE');
+});
+
+test('cancelling the enrollment cancels the automatic debit first, and keeps the student if Mercado Pago refuses', async () => {
+  const ok = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'PUT /preapproval/pre1': { status: 200, body: { id: 'pre1', status: 'cancelled' } }
+  } });
+  await call(ok, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  const res = await call(ok, 'POST /api/academia/alunos/cancelar', '/api/academia/alunos/cancelar?gym=demo', { id: 's1' });
+  assert.equal(res.body.debitCancelled, true);
+  assert.equal(ok.state.db.gymStudents.g1[0].status, 'CANCELLED');
+  assert.equal(ok.state.db.gymSubscriptions.g1[0].status, 'cancelled');
+
+  const bad = harness({ responses: {
+    'POST /preapproval': { status: 201, body: { id: 'pre1', status: 'authorized' } },
+    'PUT /preapproval/pre1': { status: 500, body: {} }
+  } });
+  await call(bad, 'POST /api/academia/assinaturas', '/api/academia/assinaturas?gym=demo', { studentId: 's1', cardToken: 'tok_abcdef1234' });
+  const refused = await call(bad, 'POST /api/academia/alunos/cancelar', '/api/academia/alunos/cancelar?gym=demo', { id: 's1' });
+  assert.equal(refused.code, 502);
+  assert.equal(bad.state.db.gymStudents.g1[0].status, 'ACTIVE');
+});
+
+test('a student without a debit is simply cancelled', async () => {
+  const h = harness();
+  const res = await call(h, 'POST /api/academia/alunos/cancelar', '/api/academia/alunos/cancelar?gym=demo', { id: 's1' });
+  assert.equal(res.body.debitCancelled, false);
+  assert.equal(h.calls.length, 0);
+  assert.equal(h.state.db.gymStudents.g1[0].status, 'CANCELLED');
+});

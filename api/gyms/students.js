@@ -72,6 +72,13 @@ export function addStudent(students, value, { id, now }) {
   return { students: [...students, student], student };
 }
 
+/** Um aluno cancelado pode voltar (rematrícula) se o e-mail dele não estiver em outro aluno em uso. */
+export function canRejoin(students, id) {
+  const current = students.find(s => s.id === id);
+  if (!current || current.status !== 'CANCELLED') return false;
+  return !students.some(s => s.id !== id && s.status !== 'CANCELLED' && s.email === current.email);
+}
+
 export function setStatus(students, id, status, { now }) {
   if (!STUDENT_STATUSES.includes(status)) { const err = new Error('situação inválida'); err.code = 'status'; throw err; }
   const current = students.find(s => s.id === id);

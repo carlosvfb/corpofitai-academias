@@ -10,6 +10,8 @@
  *   Mercado Pago: GET /api/mp/oauth/callback, POST /api/mp/webhook, GET /api/mp/assinatura/retorno */
 import crypto from 'node:crypto';
 import { canManageGym, staffRole } from './access.js';
+import { currentPeriodUtc, statusAfterPayment } from './access-control.js';
+import { setStatus } from './students.js';
 import {
   mpConfig, mpKey, buildAuthUrl, addState, consumeState, connectionFrom, publicConnection, mpRequest, exchangeCode,
   sellerToken, refusalMessage, externalRef, preapprovalBody, subscriptionFrom, currentSubscription, recordMpPayment, verifySignature, readNotification
@@ -104,6 +106,10 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
     const out = recordMpPayment(payments(gymId), { studentId: sub.studentId, mpPaymentId: paymentId, amount, dateIso, preapprovalId: sub.preapprovalId, id: newId('p_'), now: now() });
     if (!out.payment) return null;
     db().gymPayments = { ...(db().gymPayments || {}), [gymId]: out.payments };
+    // Pagou o mês: o aluno matriculado fica ativo (a recepção não ativa ninguém à mão).
+    const student = students(gymId).find(s => s.id === sub.studentId);
+    const nextStatus = statusAfterPayment(student, out.payment.period, currentPeriodUtc(now()));
+    if (nextStatus) db().gymStudents = { ...(db().gymStudents || {}), [gymId]: students(gymId).map(s => (s.id === student.id ? { ...s, status: nextStatus, updatedAt: now() } : s)) };
     return out.payment;
   }
 
@@ -273,6 +279,30 @@ export function mpRoutes({ json, readBody, readSession, isAdmin, audit, db, save
       saveDb();
       audit(req, 'academia.aluno.plano', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id} -> ${planName || 'sem plano'}` });
       json(res, 200, { ok: true, debitUpdated: !!(live && plan && plan.priceCents !== sub.amountCents) });
+    },
+
+    // Cancela a matrícula e, se houver, o débito automático no Mercado Pago, nessa ordem: se o
+    // Mercado Pago recusar, a matrícula continua como estava (o aluno não fica cancelado e cobrado).
+    'POST /api/academia/alunos/cancelar': async (req, res) => {
+      const ctx = staffGuard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      const student = students(ctx.gym.id).find(s => s.id === String(body.id || ''));
+      if (!student) return json(res, 404, { error: 'aluno não encontrado', code: 'not-found' });
+      const sub = currentSubscription(subs(ctx.gym.id), student.id);
+      const live = sub && sub.preapprovalId && ['authorized', 'paused', 'pending'].includes(sub.status);
+      if (live) {
+        const token = await tokenFor(ctx.gym.id);
+        if (!token) return json(res, 409, { error: 'conecte a conta do Mercado Pago da academia de novo para cancelar o débito', code: 'not-connected' });
+        const r = await mpRequest(fetchImpl, { method: 'PUT', path: `/preapproval/${encodeURIComponent(sub.preapprovalId)}`, token, body: { status: 'cancelled' } });
+        if (!r.ok) return json(res, 502, { error: 'O Mercado Pago não cancelou o débito. A matrícula não foi cancelada. Tente de novo.', code: 'mp' });
+        replaceSub(ctx.gym.id, subscriptionFrom(sub, r.data?.id ? r.data : { status: 'cancelled' }, now()));
+      }
+      const out = setStatus(students(ctx.gym.id), student.id, 'CANCELLED', { now: now() });
+      db().gymStudents = { ...(db().gymStudents || {}), [ctx.gym.id]: out.students };
+      saveDb();
+      audit(req, 'academia.aluno.cancelar', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id}${live ? ' (débito cancelado)' : ''}` });
+      json(res, 200, { ok: true, debitCancelled: !!live });
     },
 
     /* ---------- o próprio aluno, no app ---------- */

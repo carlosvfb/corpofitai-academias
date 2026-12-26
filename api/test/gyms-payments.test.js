@@ -4,7 +4,7 @@ import { parsePayment, addPayment, periodStatus } from '../gyms/payments.js';
 import { paymentRoutes } from '../gyms/payment-routes.js';
 
 const GOOD = { studentId: 'a1', amountCents: 9990, method: 'PIX', period: '2026-12', paidOn: '2026-12-05' };
-const GYM = { id: 'g1', slug: 'alfa', staff: [{ userId: 'rec1', role: 'reception' }] };
+const GYM = { id: 'g1', slug: 'alfa', staff: [{ userId: 'rec1', role: 'reception' }, { userId: 'man1', role: 'manager' }] };
 const isAdmin = u => u.id === 'owner';
 
 test('a payment needs a student, a positive whole amount, a known method, a month and a date', () => {
@@ -57,8 +57,8 @@ function harness({ sessionUser = { id: 'rec1' }, students = [{ id: 'a1', name: '
   return { state, routes };
 }
 
-test('reception registers a payment, then the period view shows it paid', async () => {
-  const h = harness();
+test('the manager registers a payment, then the period view shows it paid', async () => {
+  const h = harness({ sessionUser: { id: 'man1' } });
   const created = {};
   await h.routes['POST /api/academia/mensalidades']({ url: '/api/academia/mensalidades?gym=alfa', body: GOOD }, created);
   assert.equal(created.code, 200);
@@ -69,7 +69,7 @@ test('reception registers a payment, then the period view shows it paid', async 
 });
 
 test('a payment for a student that is not in this gym answers 404', async () => {
-  const h = harness({ students: [] });
+  const h = harness({ sessionUser: { id: 'man1' }, students: [] });
   const res = {};
   await h.routes['POST /api/academia/mensalidades']({ url: '/api/academia/mensalidades?gym=alfa', body: GOOD }, res);
   assert.equal(res.code, 404);
@@ -81,5 +81,14 @@ test('a student (not staff) gets 403 and nothing is written', async () => {
   const res = {};
   await h.routes['POST /api/academia/mensalidades']({ url: '/api/academia/mensalidades?gym=alfa', body: GOOD }, res);
   assert.equal(res.code, 403);
+  assert.equal(h.state.saves, 0);
+});
+
+test('reception cannot register a payment by hand: it would let the student in', async () => {
+  const h = harness();
+  const res = {};
+  await h.routes['POST /api/academia/mensalidades']({ url: '/api/academia/mensalidades?gym=alfa', body: GOOD }, res);
+  assert.equal(res.code, 403);
+  assert.equal(res.body.code, 'manager-only');
   assert.equal(h.state.saves, 0);
 });

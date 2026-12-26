@@ -5,11 +5,13 @@ import { useState, type FormEvent } from 'react'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import { currentPeriod, formatBRL, reaisToCents, today } from '@/lib/money.ts'
-import { PAYMENT_METHOD } from '@/lib/labels.ts'
+import { PAYMENT_METHOD, PAYMENT_METHOD_LABEL } from '@/lib/labels.ts'
 import type { Payment, PeriodRow } from '@/lib/types.ts'
 
 export default function Mensalidades() {
-  const { name } = useGym()
+  const { name, role } = useGym()
+  // Pagamento à mão libera a catraca: só o gerente registra (a API confere de novo).
+  const canRegister = role === 'manager' || role === 'admin'
   const [period, setPeriod] = useState(currentPeriod())
   const { data, error, setError, reload } = useGymData<{ payments: Payment[]; status: PeriodRow[] }>('/api/academia/mensalidades', `&period=${period}`)
   const post = useGymPost()
@@ -62,7 +64,7 @@ export default function Mensalidades() {
               <li key={r.studentId} className="row">
                 <div className="grow">
                   <strong>{r.name}</strong>
-                  {r.payment && <div className="sub">{formatBRL(r.payment.amountCents)} · {PAYMENT_METHOD[r.payment.method] || r.payment.method} · {r.payment.paidOn}</div>}
+                  {r.payment && <div className="sub">{formatBRL(r.payment.amountCents)} · {PAYMENT_METHOD_LABEL[r.payment.method] || r.payment.method} · {r.payment.paidOn}</div>}
                 </div>
                 {r.paid
                   ? <span className="badge badge-ok">Pago</span>
@@ -73,7 +75,8 @@ export default function Mensalidades() {
         </section>
         <section className="card" aria-labelledby="registrar">
           <h2 id="registrar" className="display">Registrar pagamento</h2>
-          <form onSubmit={register}>
+          {!canRegister && <p className="muted">Só o gerente registra pagamento à mão (dinheiro, Pix, maquininha). A mensalidade no cartão entra sozinha pelo Mercado Pago: cadastre o cartão do aluno em Alunos.</p>}
+          {canRegister && <form onSubmit={register}>
             <div className="field">
               <label htmlFor="m-aluno">Aluno</label>
               <select id="m-aluno" className="select" required value={studentId} onChange={e => setStudentId(e.target.value)}>
@@ -91,8 +94,9 @@ export default function Mensalidades() {
               </div>
             </div>
             <div className="field" style={{ marginTop: 16 }}><label htmlFor="m-data">Pago em</label><input id="m-data" className="input" type="date" required value={paidOn} onChange={e => setPaidOn(e.target.value)} /></div>
+            <p className="muted" style={{ fontSize: 13 }}>Pagamento do mês atual deixa o aluno matriculado ativo.</p>
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Salvando…' : 'Registrar pagamento'}</button>
-          </form>
+          </form>}
         </section>
       </div>
     </>

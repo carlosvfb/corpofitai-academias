@@ -2,7 +2,8 @@
  * servidor ou a equipe da própria academia (gyms/access.js). Dados em db.gymStudents[gymId]. */
 import crypto from 'node:crypto';
 import { canManageGym } from './access.js';
-import { parseStudent, addStudent, setStatus, parseMinorInfo, setMinorInfo } from './students.js';
+import { currentPeriodUtc, paidFor, canSetActive } from './access-control.js';
+import { parseStudent, addStudent, setStatus, canRejoin, parseMinorInfo, setMinorInfo } from './students.js';
 
 export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
   const newId = prefix => prefix + crypto.randomBytes(8).toString('hex');
@@ -28,7 +29,9 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
     'GET /api/academia/alunos': async (req, res) => {
       const ctx = guard(req, res);
       if (!ctx) return;
-      json(res, 200, { students: bucket(ctx.gym.id) });
+      const pays = db().gymPayments?.[ctx.gym.id] || [];
+      const period = currentPeriodUtc(now());
+      json(res, 200, { students: bucket(ctx.gym.id).map(s => ({ ...s, paidThisMonth: paidFor(pays, s.id, period) })) });
     },
 
     'POST /api/academia/alunos': async (req, res) => {
@@ -48,6 +51,14 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
       const ctx = guard(req, res);
       if (!ctx) return;
       const body = await readBody(req) || {};
+      // Rematrícula: o cancelado volta como matriculado e fica ativo quando pagar o mês.
+      const target = bucket(ctx.gym.id).find(s => s.id === String(body.id || ''));
+      if (target?.status === 'CANCELLED' && String(body.status) !== 'ENROLLED') return json(res, 409, { error: 'aluno cancelado volta pela rematrícula', code: 'rejoin-only' });
+      if (target?.status === 'CANCELLED' && !canRejoin(bucket(ctx.gym.id), target.id)) return json(res, 409, { error: 'já existe outro aluno em uso com esse e-mail', code: 'email-taken' });
+      // Ninguém ativa à mão: o aluno fica ativo quando o pagamento do mês entra.
+      if (String(body.status) === 'ACTIVE' && !canSetActive(db().gymPayments?.[ctx.gym.id] || [], String(body.id || ''), currentPeriodUtc(now()))) {
+        return json(res, 409, { error: 'o aluno fica ativo sozinho quando o pagamento do mês entra (cartão ou Mensalidades)', code: 'needs-payment' });
+      }
       // Cancelar a matrícula com débito automático ligado deixaria o aluno sendo cobrado.
       if (String(body.status) === 'CANCELLED' && (db().gymSubscriptions?.[ctx.gym.id] || []).some(s => s.studentId === String(body.id || '') && (s.status === 'authorized' || s.status === 'paused'))) {
         return json(res, 409, { error: 'cancele o débito automático desse aluno antes de cancelar a matrícula', code: 'live-subscription' });

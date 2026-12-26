@@ -32,6 +32,8 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
   tokenRef.current = onToken
   const [state, setState] = useState<'loading' | 'ready' | 'sending' | 'error'>('loading')
   const [message, setMessage] = useState('')
+  // Depois de uma recusa o formulário é montado de novo, vazio: o código do cartão vale uma vez só.
+  const [round, setRound] = useState(0)
 
   useEffect(() => {
     let alive = true
@@ -69,19 +71,23 @@ export default function DeskCardForm({ publicKey, amountCents, studentName, onTo
               const token = fresh?.token || ''
               if (!token) throw new Error('Confira os dados do cartão.')
               await tokenRef.current(token)
-            } catch (e) { setState('ready'); setMessage((e as Error)?.message || 'Confira os dados do cartão.') } finally { sending.current = false }
+            } catch (e) {
+              setMessage(`${(e as Error)?.message || 'Confira os dados do cartão.'} Digite o cartão de novo.`)
+              setState('loading')
+              setRound(r => r + 1)
+            } finally { sending.current = false }
           }
         }
       })
     }).catch(() => { if (alive) { setState('error'); setMessage('Não deu para carregar o Mercado Pago. Confira a internet e tente de novo.') } })
     return () => { alive = false; try { formRef.current?.unmount() } catch { /* já desmontado */ } formRef.current = null }
-  }, [publicKey, amountCents])
+  }, [publicKey, amountCents, round])
 
   const secure = { height: 42, padding: '0 12px', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', background: 'var(--panel, transparent)' }
   return (
     <div data-mp-subscriptions-page="without-plan-authorized">
       <p className="muted" style={{ marginTop: 0 }}>Débito automático de <strong>{formatBRL(amountCents)}</strong> por mês para {studentName}. A primeira cobrança é feita agora, as próximas no mesmo dia de cada mês.</p>
-      <form id="mp-desk-form">
+      <form id="mp-desk-form" key={round}>
         <div className="field"><span className="label" id="mp-desk-num-l">Número do cartão</span><div id="mp-desk__cardNumber" data-mp-secure-field="cardNumber" role="group" aria-labelledby="mp-desk-num-l" style={secure} /></div>
         <div className="grid grid-2" style={{ gap: 12 }}>
           <div className="field"><span className="label" id="mp-desk-exp-l">Validade (MM/AA)</span><div id="mp-desk__expirationDate" data-mp-secure-field="expirationDate" role="group" aria-labelledby="mp-desk-exp-l" style={secure} /></div>

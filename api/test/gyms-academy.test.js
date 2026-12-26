@@ -96,3 +96,37 @@ test('an unknown gym answers 404', async () => {
   await h.routes['GET /api/academia/alunos']({ url: '/api/academia/alunos?gym=nao-existe' }, res);
   assert.equal(res.code, 404);
 });
+
+test('staff cannot set a student active by hand until the month is paid', async () => {
+  const h = harness({ sessionUser: { id: GYM.staff[0].userId } });
+  const now = new Date(9).toISOString().slice(0, 7);
+  h.state.db.gymStudents = { [GYM.id]: [{ id: 'a1', name: 'Ana', email: 'ana@x.com', status: 'ENROLLED' }] };
+  const refused = {};
+  await h.routes['POST /api/academia/alunos/status']({ url: `/api/academia/alunos/status?gym=${GYM.slug}`, body: { id: 'a1', status: 'ACTIVE' } }, refused);
+  assert.equal(refused.code, 409);
+  assert.equal(refused.body.code, 'needs-payment');
+  h.state.db.gymPayments = { [GYM.id]: [{ studentId: 'a1', period: now }] };
+  const ok = {};
+  await h.routes['POST /api/academia/alunos/status']({ url: `/api/academia/alunos/status?gym=${GYM.slug}`, body: { id: 'a1', status: 'ACTIVE' } }, ok);
+  assert.equal(ok.code, 200);
+  const list = {};
+  await h.routes['GET /api/academia/alunos']({ url: `/api/academia/alunos?gym=${GYM.slug}` }, list);
+  assert.equal(list.body.students[0].paidThisMonth, true);
+});
+
+test('a cancelled student can rejoin as enrolled, unless their e-mail is in use by another student', async () => {
+  const h = harness({ sessionUser: { id: GYM.staff[0].userId } });
+  h.state.db.gymStudents = { [GYM.id]: [{ id: 'a1', name: 'Ana', email: 'ana@x.com', status: 'CANCELLED' }] };
+  const url = `/api/academia/alunos/status?gym=${GYM.slug}`;
+  const active = {};
+  await h.routes['POST /api/academia/alunos/status']({ url, body: { id: 'a1', status: 'ACTIVE' } }, active);
+  assert.equal(active.body.code, 'rejoin-only');
+  const ok = {};
+  await h.routes['POST /api/academia/alunos/status']({ url, body: { id: 'a1', status: 'ENROLLED' } }, ok);
+  assert.equal(ok.code, 200);
+  assert.equal(h.state.db.gymStudents[GYM.id][0].status, 'ENROLLED');
+  h.state.db.gymStudents[GYM.id] = [{ id: 'a1', name: 'Ana', email: 'ana@x.com', status: 'CANCELLED' }, { id: 'a2', name: 'Ana 2', email: 'ana@x.com', status: 'ACTIVE' }];
+  const taken = {};
+  await h.routes['POST /api/academia/alunos/status']({ url, body: { id: 'a1', status: 'ENROLLED' } }, taken);
+  assert.equal(taken.body.code, 'email-taken');
+});

@@ -5,16 +5,21 @@ export const STUDENT_STATUS: Record<string, string> = {
 }
 
 // Para onde um aluno pode ir a partir da situação atual.
-export function studentActions(status: string): Array<[string, string]> {
-  if (status === 'CANCELLED') return []
-  if (status === 'SUSPENDED') return [['ACTIVE', 'Reativar'], ['CANCELLED', 'Cancelar']]
-  if (status === 'ENROLLED') return [['ACTIVE', 'Ativar'], ['CANCELLED', 'Cancelar']]
+// Ninguém ativa à mão: o aluno fica ativo quando o pagamento do mês entra (cartão ou Mensalidades).
+// "Ativar"/"Reativar" só aparecem quando o mês já está pago.
+export function studentActions(status: string, paidThisMonth = false): Array<[string, string]> {
+  // Cancelado pode voltar: rematriculado, fica ativo quando pagar o mês.
+  if (status === 'CANCELLED') return [['ENROLLED', 'Rematricular']]
+  if (status === 'SUSPENDED') return paidThisMonth ? [['ACTIVE', 'Reativar'], ['CANCELLED', 'Cancelar']] : [['CANCELLED', 'Cancelar']]
+  if (status === 'ENROLLED') return paidThisMonth ? [['ACTIVE', 'Ativar'], ['CANCELLED', 'Cancelar']] : [['CANCELLED', 'Cancelar']]
   return [['SUSPENDED', 'Suspender'], ['CANCELLED', 'Cancelar']]
 }
 
 export const PAYMENT_METHOD: Record<string, string> = {
   DINHEIRO: 'Dinheiro', PIX: 'Pix', CARTAO_MAQUININHA: 'Maquininha', TRANSFERENCIA: 'Transferência', OUTRO: 'Outro'
 }
+// Para mostrar um pagamento já registrado (o débito automático não se registra à mão).
+export const PAYMENT_METHOD_LABEL: Record<string, string> = { ...PAYMENT_METHOD, MERCADOPAGO: 'Cartão · Mercado Pago' }
 
 export const EQUIPMENT_STATUS: Record<string, string> = {
   OK: 'Funcionando', MANUTENCAO: 'Em manutenção', FORA: 'Fora de uso'

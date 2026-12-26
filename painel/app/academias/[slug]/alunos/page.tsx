@@ -32,7 +32,7 @@ export default function Alunos() {
     setBusy(true); setError(''); setNotice('')
     try {
       await post('/api/academia/alunos', minor ? form : { ...form, guardianName: '', guardianEmail: '' })
-      setNotice(`${form.name} matriculado. Ative a matrícula quando o primeiro pagamento entrar.`)
+      setNotice(`${form.name} matriculado. Fica ativo sozinho quando o primeiro pagamento entrar: cadastre o cartão ou registre o pagamento em Mensalidades.`)
       setForm(EMPTY)
       await reload()
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
@@ -40,6 +40,8 @@ export default function Alunos() {
 
   async function changeStatus(student: Student, status: string) {
     setError(''); setNotice('')
+    if (status === 'CANCELLED') return cancelStudent(student)
+    if (status === 'ENROLLED' && !window.confirm(`Rematricular ${student.name}? Fica ativo quando o pagamento do mês entrar. Se ele pagava no cartão, cadastre o cartão de novo.`)) return
     try { await post('/api/academia/alunos/status', { id: student.id, status }); await reload(); await debits.reload() }
     catch (err) { setError((err as Error).message) }
   }
@@ -62,6 +64,18 @@ export default function Alunos() {
       await post('/api/academia/alunos/responsavel', { id: student.id, birthDate: birthDate.trim(), guardianName, guardianEmail })
       setNotice(`Dados de ${student.name} salvos.`)
       await reload()
+    } catch (err) { setError((err as Error).message) }
+  }
+
+  // Cancelar a matrícula cancela junto o débito automático no Mercado Pago (o cartão para de ser cobrado).
+  async function cancelStudent(student: Student) {
+    const sub = debits.byStudent.get(student.id)?.subscription
+    const live = !!sub && ['authorized', 'paused', 'pending'].includes(sub.status)
+    if (!window.confirm(live ? `Cancelar a matrícula de ${student.name}? O débito automático no cartão também será cancelado no Mercado Pago, e o cartão para de ser cobrado.` : `Cancelar a matrícula de ${student.name}?`)) return
+    try {
+      const r = await post<{ debitCancelled: boolean }>('/api/academia/alunos/cancelar', { id: student.id })
+      setNotice(r.debitCancelled ? `Matrícula de ${student.name} cancelada, e o débito automático também.` : `Matrícula de ${student.name} cancelada.`)
+      await reload(); await debits.reload()
     } catch (err) { setError((err as Error).message) }
   }
 
@@ -106,9 +120,9 @@ export default function Alunos() {
             {list.map(s => (
               <li key={s.id} className="row">
                 <div className="grow"><strong>{s.name}</strong>{s.guardian && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor · {s.guardian.name}</span>}<div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div><DebitCell debit={debits.byStudent.get(s.id)} connection={debits.data?.connection} onChanged={debits.reload} onError={setError} onNotice={setNotice} /></div>
-                <span className={`badge ${BADGE[s.status] || ''}`}>{STUDENT_STATUS[s.status] || s.status}</span>
+                <span className={`badge ${BADGE[s.status] || ''}`} title={s.status === 'ENROLLED' && !s.paidThisMonth ? 'Fica ativo sozinho quando o pagamento do mês entrar' : undefined}>{STUDENT_STATUS[s.status] || s.status}{s.status === 'ENROLLED' && !s.paidThisMonth ? ' · aguardando pagamento' : ''}</span>
                 <div className="actions">
-                  {studentActions(s.status).map(([to, label]) => (
+                  {studentActions(s.status, s.paidThisMonth).map(([to, label]) => (
                     <button key={to} className={`btn btn-sm ${to === 'CANCELLED' ? 'btn-danger' : ''}`} onClick={() => changeStatus(s, to)}>{label}</button>
                   ))}
                   {s.status !== 'CANCELLED' && <button className="btn btn-sm" onClick={() => setPlanFor(planFor?.id === s.id ? null : { id: s.id, planName: s.planName || '' })}>Plano</button>}
