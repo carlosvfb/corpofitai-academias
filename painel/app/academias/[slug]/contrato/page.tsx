@@ -2,6 +2,7 @@
 // O contrato da academia com o aluno. A academia escreve o texto; o aluno lê e aceita no app, no
 // primeiro acesso e de novo a cada versão nova. Só o gerente muda o texto; toda a equipe vê quem aceitou.
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import { canManage } from '@/lib/labels.ts'
@@ -12,7 +13,7 @@ const MAX = 40000
 const when = (ms: number) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
 export default function Contrato() {
-  const { name, role } = useGym()
+  const { name, role, slug } = useGym()
   const manager = canManage(role)
   const { data, error, setError, reload } = useGymData<{ contract: GymContract | null; students: ContractRow[] }>('/api/academia/contrato')
   const post = useGymPost()
@@ -85,6 +86,7 @@ export default function Contrato() {
                     : r.version
                       ? <span className="badge badge-warn">Aceitou a versão {r.version}</span>
                       : <span className="badge badge-bad">Ainda não aceitou</span>}
+                  {r.version > 0 && <Link className="btn btn-sm btn-ghost" href={`/academias/${slug}/contrato/comprovante?aluno=${encodeURIComponent(r.id)}`}>Comprovante</Link>}
                 </li>
               ))}
             </ul>

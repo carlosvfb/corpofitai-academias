@@ -9,6 +9,7 @@ test('only gym and gym-admin API paths pass the bridge', () => {
   assert.equal(isAllowedApiPath('/api/academia/catraca/entrada'), true)
   assert.equal(isAllowedApiPath('/api/academia/kit'), true)
   assert.equal(isAllowedApiPath('/api/academia/contrato'), true)
+  assert.equal(isAllowedApiPath('/api/academia/contrato/comprovante'), true)
   assert.equal(isAllowedApiPath('/api/admin/academias/update'), true)
   assert.equal(isAllowedApiPath('/api/data'), false)
   assert.equal(isAllowedApiPath('/api/admin/users'), false)

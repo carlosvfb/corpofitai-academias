@@ -4,9 +4,13 @@
  * Regras em gyms/contract.js. Professores e equipe não aceitam: o contrato é do aluno. */
 import { canManageGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
-import { parseContractText, nextContract, withHistory, contractOf, hasAccepted, lastAccept, recordAccept } from './contract.js';
+import { parseContractText, nextContract, withHistory, contractOf, hasAccepted, lastAccept, recordAccept, proofFor } from './contract.js';
 
 const lower = v => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+// O IP de quem aceitou: o que o proxy da frente (Vercel, nginx) escreve, senão o socket.
+const ipOf = req => String(req.headers?.['x-real-ip'] || '').trim()
+  || String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim()
+  || String(req.socket?.remoteAddress || '');
 
 export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
   const gymFor = req => {
@@ -60,6 +64,17 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       json(res, 200, { ok: true, contract });
     },
 
+    // O comprovante de um aluno, para imprimir ou guardar: cada aceite, de onde veio e o texto aceito.
+    'GET /api/academia/contrato/comprovante': async (req, res) => {
+      const ctx = staffGuard(req, res);
+      if (!ctx) return;
+      const studentId = new URL(req.url, 'http://x').searchParams.get('aluno') || '';
+      const student = students(ctx.gym.id).find(s => s.id === studentId);
+      if (!student) return json(res, 404, { error: 'aluno não encontrado', code: 'not-found' });
+      audit(req, 'academia.contrato.comprovante', { user: ctx.user, msg: `${ctx.gym.slug}: ${student.id}` });
+      json(res, 200, { gym: { name: ctx.gym.name || '', slug: ctx.gym.slug }, student: { id: student.id, name: student.name || '', email: student.email || '' }, accepts: proofFor({ gym: ctx.gym, accepts: accepts(ctx.gym.id), studentId }) });
+    },
+
     // O app pergunta ao abrir. Sem contrato, ou quem não é aluno (professor, equipe): nada a aceitar.
     'GET /api/academia/meu-contrato': async (req, res) => {
       const ctx = studentGuard(req, res);
@@ -80,7 +95,7 @@ export function contractRoutes({ json, readBody, readSession, isAdmin, audit, db
       // O aluno aceita o texto que leu: se a academia mudou o contrato no meio, ele lê o novo antes.
       if (body.version !== contract.version) return json(res, 409, { error: 'o contrato mudou, leia a versão nova', code: 'stale' });
       const at = now();
-      db().gymContractAccepts = { ...(db().gymContractAccepts || {}), [ctx.gym.id]: recordAccept(accepts(ctx.gym.id), { contract, student: ctx.student, at }) };
+      db().gymContractAccepts = { ...(db().gymContractAccepts || {}), [ctx.gym.id]: recordAccept(accepts(ctx.gym.id), { contract, student: ctx.student, at, origin: { ip: ipOf(req), userAgent: req.headers?.['user-agent'], app: body.app } }) };
       saveDb();
       audit(req, 'academia.contrato.aceite', { user: ctx.user, msg: `${ctx.gym.slug}: ${ctx.student.id} aceitou a versão ${contract.version}` });
       json(res, 200, { ok: true, version: contract.version, at });

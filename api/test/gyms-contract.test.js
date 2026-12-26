@@ -90,3 +90,45 @@ test('a professor, a cancelled student or a gym with no contract has nothing to 
   const prof = await harness({ id: 'p', email: 'prof@x.com' }, gym).call('POST /api/academia/meu-contrato/aceitar', '/x?gym=alfa', { version: 1 });
   assert.equal(prof.code, 403);
 });
+
+import { cleanOrigin, proofFor } from '../gyms/contract.js';
+
+test('an acceptance keeps where it came from, cleaned', () => {
+  assert.deepEqual(cleanOrigin({ ip: '::ffff:200.1.2.3', userAgent: 'Mozilla/5.0\n(Android)', app: 'v1.4 android' }),
+    { ip: '200.1.2.3', userAgent: 'Mozilla/5.0 (Android)', app: 'v1.4 android' });
+  assert.equal(cleanOrigin({ ip: '<script>' }).ip, '');
+  assert.equal(cleanOrigin({ userAgent: 'x'.repeat(500) }).userAgent.length, 300);
+});
+
+test('the proof shows each acceptance with the exact text of the version accepted', () => {
+  const v1 = nextContract(null, TEXT, 1);
+  const v2 = nextContract(v1, TEXT + ' Novo.', 2);
+  const gym = { ...GYM, contract: v2, contractHistory: withHistory(withHistory([], v1), v2) };
+  const student = { id: 's1', email: 'ana@x.com', name: 'Ana' };
+  let acc = recordAccept([], { contract: v1, student, at: 10, origin: { ip: '1.2.3.4' } });
+  acc = recordAccept(acc, { contract: v2, student, at: 20 });
+  const proof = proofFor({ gym, accepts: acc, studentId: 's1' });
+  assert.deepEqual(proof.map(p => [p.version, p.text, p.textMatches, p.ip]), [[1, TEXT, true, '1.2.3.4'], [2, TEXT + ' Novo.', true, '']]);
+});
+
+test('accepting through the app records IP, phone and app version, and staff get the proof', async () => {
+  const gym = { ...GYM, contract: nextContract(null, TEXT, 1) };
+  gym.contractHistory = withHistory([], gym.contract);
+  const h = harness({ id: 'u1', email: 'ana@x.com' }, gym);
+  const res = {};
+  await (contractRoutes({
+    json: (r, code, obj) => { r.code = code; r.body = obj; }, readBody: async req => req.body, readSession: () => ({ id: 'u1', email: 'ana@x.com' }),
+    isAdmin: () => false, audit: () => {}, db: () => h.state.db, saveDb: () => {}, now: () => 50
+  }))['POST /api/academia/meu-contrato/aceitar']({ url: '/x?gym=alfa', body: { version: 1, app: 'v1.4 android' }, headers: { 'x-forwarded-for': '200.9.8.7, 10.0.0.1', 'user-agent': 'Mozilla/5.0 (Android 14)' } }, res);
+  assert.equal(res.code, 200);
+  const a = h.state.db.gymContractAccepts.g1[0];
+  assert.deepEqual([a.ip, a.userAgent, a.app, a.name], ['200.9.8.7', 'Mozilla/5.0 (Android 14)', 'v1.4 android', 'Ana']);
+  const staff = harness({ id: 'rec' }, gym);
+  staff.state.db.gymContractAccepts = h.state.db.gymContractAccepts;
+  const proof = await staff.call('GET /api/academia/contrato/comprovante', '/x?gym=alfa&aluno=s1');
+  assert.equal(proof.code, 200);
+  assert.equal(proof.body.accepts[0].text, TEXT);
+  assert.equal(proof.body.accepts[0].ip, '200.9.8.7');
+  const student = await harness({ id: 'u1', email: 'ana@x.com' }, gym).call('GET /api/academia/contrato/comprovante', '/x?gym=alfa&aluno=s1');
+  assert.equal(student.code, 403);
+});

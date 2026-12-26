@@ -3,11 +3,14 @@
  *
  *   gym.contract = { version, text, sha256, updatedAt }     o texto em vigor (version sobe a cada mudança)
  *   gym.contractHistory = [{ version, text, sha256, updatedAt }]   toda versão que já vigorou
- *   db.gymContractAccepts[gymId] = [{ studentId, email, version, sha256, at }]
+ *   db.gymContractAccepts[gymId] = [{ studentId, email, name, version, sha256, at, ip, userAgent, app }]
  *
  * O aceite guarda a versão e o SHA-256 do texto aceito; o texto de cada versão fica uma vez só no
  * histórico. Assim dá para provar depois o que foi aceito, mesmo que a academia mude o contrato.
- * Nada se apaga: um aceite novo entra ao lado dos antigos. */
+ * Nada se apaga: um aceite novo entra ao lado dos antigos.
+ *
+ * O IP, o aparelho (user agent) e a versão do app ficam só para provar de onde veio o aceite
+ * (LGPD: exercício regular de direitos). Nunca saem para o app, só para o comprovante do painel. */
 import crypto from 'node:crypto';
 
 export const sha256 = text => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
@@ -59,8 +62,28 @@ export function hasAccepted(contract, accepts, studentId) {
 }
 
 /** O aceite do aluno, guardado ao lado dos anteriores (e com a cópia do texto aceito). */
-export function recordAccept(accepts, { contract, student, at }) {
+const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max) : '');
+const IP = /^[0-9a-fA-F:.]{3,45}$/;
+
+/** Where an acceptance came from, cleaned: never a header stored verbatim. */
+export function cleanOrigin({ ip, userAgent, app } = {}) {
+  const addr = cleanText(ip, 45).replace(/^\[|\]$/g, '').replace(/^::ffff:/, '');
+  return { ip: IP.test(addr) ? addr : '', userAgent: cleanText(userAgent, 300), app: cleanText(app, 60) };
+}
+
+export function recordAccept(accepts, { contract, student, at, origin }) {
   const list = Array.isArray(accepts) ? accepts : [];
   if (lastAccept(list, student.id)?.version === contract.version) return list;
-  return [...list, { studentId: student.id, email: student.email || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at }].slice(-ACCEPTS_MAX);
+  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
+}
+
+/** O comprovante de um aluno: cada aceite com o texto exato da versão aceita (do histórico). */
+export function proofFor({ gym, accepts, studentId }) {
+  const history = Array.isArray(gym?.contractHistory) ? gym.contractHistory : [];
+  const current = contractOf(gym);
+  const textOf = version => history.find(h => h.version === version) || (current?.version === version ? current : null);
+  return (accepts || []).filter(a => a.studentId === studentId).sort((a, b) => a.at - b.at).map(a => {
+    const v = textOf(a.version);
+    return { ...a, text: v?.text || '', textMatches: !!v && (v.sha256 || sha256(v.text)) === a.sha256 };
+  });
 }

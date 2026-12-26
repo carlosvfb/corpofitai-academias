@@ -18,10 +18,11 @@ export async function loadContract(api, slug) {
   }
 }
 
-/** Accepts the version read. 'stale' when the gym changed the text meanwhile (read the new one). */
-export async function acceptContract(api, slug, version) {
+/** Accepts the version read. 'stale' when the gym changed the text meanwhile (read the new one).
+ *  `app` ("v1.4.6 android") goes into the gym's proof of the acceptance, beside the IP and phone. */
+export async function acceptContract(api, slug, version, app = '') {
   try {
-    await api(`/api/academia/meu-contrato/aceitar?gym=${encodeURIComponent(slug)}`, { method: 'POST', body: JSON.stringify({ version }) })
+    await api(`/api/academia/meu-contrato/aceitar?gym=${encodeURIComponent(slug)}`, { method: 'POST', body: JSON.stringify(app ? { version, app: String(app).slice(0, 60) } : { version }) })
     return 'ok'
   } catch (e) {
     return e?.status === 409 ? 'stale' : 'error'

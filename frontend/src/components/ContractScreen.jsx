@@ -3,7 +3,8 @@
 // gym-only screens.
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api.js'
-import { appBrand } from '../lib/app-brand.js'
+import { appBrand, appVersion } from '../lib/app-brand.js'
+import { nativePlatform } from '../lib/mobile.js'
 import { loadContract, acceptContract } from '../lib/gym-contract.js'
 import { useStore } from '../store/useStore.js'
 import { Button, Check } from './ui.jsx'
@@ -38,7 +39,9 @@ export default function ContractScreen({ contract, slug, onAccepted, onReplaced 
 
   async function accept() {
     setBusy(true); setMsg('')
-    const out = await acceptContract(api, slug, contract.version)
+    const build = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
+    const platform = await nativePlatform().catch(() => '')
+    const out = await acceptContract(api, slug, contract.version, `v${appVersion(build)} ${platform || 'web'}`.trim())
     if (out === 'ok') return onAccepted()
     if (out === 'stale') {
       const fresh = await loadContract(api, slug)
