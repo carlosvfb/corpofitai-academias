@@ -75,7 +75,8 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
     try {
       const r = await post<{ initPoint: string }>('/api/academia/assinaturas', { studentId: debit!.studentId })
       await navigator.clipboard?.writeText(r.initPoint).catch(() => {})
-      onNotice(`Link do cartão de ${debit!.name} copiado. Envie para o aluno cadastrar o cartão no Mercado Pago: ${r.initPoint}`)
+      setOpen(false)
+      onNotice(`Link de ${debit!.name} copiado. Envie para o aluno (WhatsApp, e-mail): ele abre, entra no Mercado Pago com o mesmo e-mail do cadastro (${debit!.email}) e cadastra o cartão. O débito liga sozinho quando ele terminar. ${r.initPoint}`)
       await onChanged()
     } catch (e) { onError((e as Error).message) }
   }
@@ -98,6 +99,7 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
           <div className="card">
             <h2 className="display">Cartão de {debit.name}</h2>
             <DeskCardForm publicKey={connection.publicKey} amountCents={debit.price} studentName={debit.name} onToken={onToken} onCancel={() => setOpen(false)} />
+            <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>O cartão não foi aprovado? <button type="button" className="linklike" onClick={link}>Mande o link para o aluno</button> cadastrar o cartão no Mercado Pago, logado na conta dele.</p>
           </div>
         </div>
       )}

@@ -23,7 +23,8 @@ export function shortDate(iso: string): string {
 export function debitActions(d: StudentDebit): Array<'card' | 'pause' | 'reactivate' | 'cancel' | 'link'> {
   const s = d.subscription?.status
   if (!d.price) return []
-  if (!s || s === 'cancelled') return ['card']
+  // O link vem em segundo: o aluno cadastra o cartão na página do Mercado Pago, logado na conta dele.
+  if (!s || s === 'cancelled') return ['card', 'link']
   if (s === 'pending') return ['card', 'link', 'cancel']
   if (s === 'authorized') return ['pause', 'cancel']
   return ['reactivate', 'cancel']
