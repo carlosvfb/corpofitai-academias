@@ -4,8 +4,8 @@
 import { useState } from 'react'
 import { useGym, useGymData } from '@/components/GymContext.tsx'
 import { Notices } from '@/components/PageHead.tsx'
-import type { GymKit, KitOptions } from '@/lib/types.ts'
-import { labelsOf, type NumberableItem } from '@/lib/machine-numbers.ts'
+import type { Equipment } from '@/lib/types.ts'
+import { deviceLabels } from '@/lib/devices.ts'
 
 const PRINT_CSS = `
 @page { size: A4; margin: 0 }
@@ -30,15 +30,11 @@ const PRINT_CSS = `
 
 export default function Etiquetas() {
   const { name, logoUrl } = useGym()
-  const { data, error } = useGymData<{ options: KitOptions; kit: GymKit }>('/api/academia/kit')
+  const { data, error } = useGymData<{ equipment: Equipment[] }>('/api/academia/equipamentos')
   const [only, setOnly] = useState('')
   if (!data) return <Notices error={error} notice={error ? '' : 'Carregando…'} />
 
-  const items: NumberableItem[] = [
-    ...data.options.machines.map(o => ({ ...o, field: 'machines' as const })),
-    ...data.options.equipment.map(o => ({ ...o, field: 'equipment' as const }))
-  ]
-  const all = labelsOf(items, data.kit.numbers || {}, data.kit.names || {})
+  const all = deviceLabels(data.equipment)
   const labels = only ? all.filter(l => l.number === only) : all
 
   return (
@@ -55,7 +51,7 @@ export default function Etiquetas() {
         )}
         <span className="muted">Duas por folha A4: recorte na linha pontilhada.</span>
       </div>
-      {!all.length && <p className="empty">Nenhuma máquina numerada ainda. Dê os números em Equipamentos e salve.</p>}
+      {!all.length && <p className="empty">Nenhum aparelho com número ainda. Dê um número aos aparelhos em Equipamentos.</p>}
       <div className="labels">
         {labels.map(l => (
           <section key={l.number + l.label} className="label" aria-label={`Máquina ${l.number}`}>

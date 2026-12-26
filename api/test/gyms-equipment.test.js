@@ -95,9 +95,10 @@ test('the manager saves the kit, every staff member reads it, and the public bra
   assert.equal(h.state.saves, 1);
   const read = {};
   await h.routes['GET /api/academia/kit']({ url: '/api/academia/kit?gym=alfa' }, read);
-  assert.deepEqual(read.body.kit, { equipment: ['dumbbell', 'bench'], machines: ['leg-press'] });
+  assert.deepEqual([read.body.kit.equipment, read.body.kit.machines], [['dumbbell', 'bench'], ['leg-press']]);
   assert.ok(read.body.options.machines.length > 20);
-  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit, { equipment: ['dumbbell', 'bench'], machines: ['leg-press'] });
+  // Leg press e banco ganham um aparelho numerado; halteres não.
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit, { equipment: ['dumbbell', 'bench'], machines: ['leg-press'], numbers: { 'leg-press': ['1'], bench: ['2'] } });
 });
 
 test('reception can read the kit but not change it', async () => {
@@ -120,20 +121,6 @@ test('machine numbers keep only marked items, short codes, once each, in number 
   assert.deepEqual(kitOf({ kit: { ...kit, numbers: { 'leg-press': ['34'] } } }), { ...kit, numbers: { 'leg-press': ['34'] } });
 });
 
-test('the manager saves machine numbers, saving the kit keeps them, and the app gets them', async () => {
-  const h = harness({ id: 'gerente' });
-  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['cable'], machines: ['leg-press'] } }, {});
-  const nums = {};
-  await h.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers: { 'leg-press': ['34', '35'], cable: ['12'] } } }, nums);
-  assert.equal(nums.code, 200);
-  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['cable', 'bench'], machines: ['leg-press'] } }, {});
-  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit.numbers, { 'leg-press': ['34', '35'], cable: ['12'] });
-  const rec = harness({ id: 'rec' });
-  const denied = {};
-  await rec.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers: {} } }, denied);
-  assert.equal(denied.code, 403);
-});
-
 test('each machine number can carry its own name, kept only for numbers in use', async () => {
   const { cleanNumberNames } = await import('../gyms/kit.js');
   const numbers = { 'leg-press': ['3', '4'] };
@@ -141,10 +128,80 @@ test('each machine number can carry its own name, kept only for numbers in use',
     { 3: 'Leg press 45°', 4: 'Leg press horizontal' });
   assert.equal(cleanNumberNames({ 3: 'x'.repeat(80) }, numbers)[3].length, 40);
   assert.deepEqual(cleanNumberNames('junk', numbers), {});
+});
+
+/* ---------- aparelhos numerados (a lista que liga máquina, número e app) ---------- */
+import { seedFromKit, editEquipment, removeEquipment, numbersFromDevices } from '../gyms/equipment.js';
+
+test('a device can carry a number and a type, and numbers do not repeat', () => {
+  assert.deepEqual(parseEquipment({ name: 'Leg press 45°', number: ' 3 ', kind: 'leg-press' }).value, { name: 'Leg press 45°', number: '3', kind: 'leg-press' });
+  assert.equal(parseEquipment({ name: 'Leg', number: '<3>' }).code, 'number');
+  assert.equal(parseEquipment({ name: 'Leg', kind: 'teleporter' }).code, 'kind');
+  const one = addEquipment([], { name: 'Leg press 45°', number: '3', kind: 'leg-press' }, { id: 'e1', now: 1 }).list;
+  assert.throws(() => addEquipment(one, { name: 'Leg press horizontal', number: '3', kind: 'leg-press' }, { id: 'e2', now: 2 }), err => err.code === 'number-taken');
+});
+
+test('the list starts with one numbered device per marked machine, never for free weights', () => {
+  const list = seedFromKit([], { equipment: ['dumbbell', 'cable'], machines: ['leg-press', 'pec-deck'] }, { idFor: i => 'e' + i, now: 1 });
+  assert.deepEqual(list.map(e => [e.number, e.name, e.kind]), [['1', 'Leg press', 'leg-press'], ['2', 'Voador (peck deck)', 'pec-deck'], ['3', 'Polia (cross over)', 'cable']]);
+  const again = seedFromKit(list, { equipment: ['cable'], machines: ['leg-press', 'pec-deck', 'smith'] }, { idFor: i => 'n' + i, now: 2 });
+  assert.deepEqual(again.slice(3).map(e => [e.number, e.kind]), [['4', 'smith']]);
+});
+
+test('the old typed numbers become devices, with the names they had', () => {
+  const list = seedFromKit([], { machines: ['leg-press'], numbers: { 'leg-press': ['3', '4'] }, names: { 3: 'Leg press 45°' } }, { idFor: i => 'e' + i, now: 1 });
+  assert.deepEqual(list.map(e => [e.number, e.name]), [['3', 'Leg press 45°'], ['4', 'Leg press']]);
+});
+
+test('devices can be edited and removed', () => {
+  const list = seedFromKit([], { machines: ['leg-press'] }, { idFor: i => 'e' + i, now: 1 });
+  const edited = editEquipment(list, 'e0', { name: 'Leg press 45°', number: '10', kind: 'leg-press' });
+  assert.deepEqual([edited[0].name, edited[0].number, edited[0].status], ['Leg press 45°', '10', 'OK']);
+  assert.throws(() => editEquipment(list, 'nope', { name: 'X1' }), err => err.code === 'not-found');
+  assert.deepEqual(removeEquipment(edited, 'e0'), []);
+});
+
+test('the app gets the numbers of working devices by type, and the names that say more than the type', () => {
+  const devices = [
+    { id: 'a', name: 'Leg press 45°', number: '3', kind: 'leg-press', status: 'OK' },
+    { id: 'b', name: 'Leg press', number: '4', kind: 'leg-press', status: 'OK' },
+    { id: 'c', name: 'Supino', number: '5', kind: 'chest-press', status: 'MANUTENCAO' },
+    { id: 'd', name: 'Bebedouro', status: 'OK' }
+  ];
+  assert.deepEqual(numbersFromDevices(devices), { numbers: { 'leg-press': ['3', '4'] }, names: { 3: 'Leg press 45°' } });
+});
+
+test('opening the list fills it from the marked machines once, and deleted devices stay deleted', async () => {
+  const h = harness({ id: 'gerente' });
+  await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { equipment: ['cable'], machines: ['leg-press'] } }, {});
+  const first = {};
+  await h.routes['GET /api/academia/equipamentos']({ url: '/api/academia/equipamentos?gym=alfa' }, first);
+  assert.deepEqual(first.body.equipment.map(e => e.number), ['1', '2']);
+  const id = first.body.equipment[0].id;
+  const del = {};
+  await h.routes['POST /api/academia/equipamentos/excluir']({ url: '/api/academia/equipamentos/excluir?gym=alfa', body: { id } }, del);
+  assert.equal(del.code, 200);
+  const again = {};
+  await h.routes['GET /api/academia/equipamentos']({ url: '/api/academia/equipamentos?gym=alfa' }, again);
+  assert.deepEqual(again.body.equipment.map(e => e.number), ['2']);
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit.numbers, { cable: ['2'] });
+});
+
+test('the manager edits a device and the app sees the new number; reception cannot edit or delete', async () => {
   const h = harness({ id: 'gerente' });
   await h.routes['POST /api/academia/kit']({ url: '/api/academia/kit?gym=alfa', body: { machines: ['leg-press'] } }, {});
-  const out = {};
-  await h.routes['POST /api/academia/kit/numeros']({ url: '/api/academia/kit/numeros?gym=alfa', body: { numbers, names: { 3: 'Leg press 45°' } } }, out);
-  assert.equal(out.code, 200);
-  assert.deepEqual(kitOf(h.state.db.gyms[0]).names, { 3: 'Leg press 45°' });
+  const list = {};
+  await h.routes['GET /api/academia/equipamentos']({ url: '/api/academia/equipamentos?gym=alfa' }, list);
+  const id = list.body.equipment[0].id;
+  const ed = {};
+  await h.routes['POST /api/academia/equipamentos/editar']({ url: '/api/academia/equipamentos/editar?gym=alfa', body: { id, name: 'Leg press 45°', number: '34', kind: 'leg-press' } }, ed);
+  assert.equal(ed.code, 200);
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit.numbers, { 'leg-press': ['34'] });
+  assert.deepEqual(publicBrand(h.state.db.gyms[0]).kit.names, { 34: 'Leg press 45°' });
+  const rec = harness({ id: 'rec' }, h.state.db.gymEquipment);
+  for (const route of ['POST /api/academia/equipamentos/editar', 'POST /api/academia/equipamentos/excluir']) {
+    const out = {};
+    await rec.routes[route]({ url: '/x?gym=alfa', body: { id, name: 'Outro nome' } }, out);
+    assert.equal(out.code, 403);
+  }
 });
