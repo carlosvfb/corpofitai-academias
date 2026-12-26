@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation'
 import { useGymData } from '@/components/GymContext.tsx'
 import { Notices } from '@/components/PageHead.tsx'
 import type { ContractProof } from '@/lib/types.ts'
+import { formatCpf } from '@/lib/cpf.ts'
+import { describeEvent, originOf } from '@/lib/contract-events.ts'
 
 const RELATION: Record<string, string> = { mae: 'mãe', pai: 'pai', responsavel: 'responsável legal' }
 const when = (ms: number) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'long', timeStyle: 'medium', timeZone: 'America/Sao_Paulo' })
@@ -24,13 +26,14 @@ export default function Comprovante() {
         <button type="button" className="btn btn-ghost" onClick={() => history.back()}>Voltar</button>
       </div>
       <h1 className="display" style={{ marginTop: 0 }}>Comprovante de aceite do contrato</h1>
-      <p><strong>Academia:</strong> {data.gym.name}<br /><strong>Aluno:</strong> {data.student.name}<br /><strong>E-mail da conta:</strong> {data.student.email}{data.student.birthDate ? <><br /><strong>Nascimento:</strong> {data.student.birthDate.split('-').reverse().join('/')}{data.student.minor ? ' (menor de idade)' : ''}</> : null}{data.student.guardian ? <><br /><strong>Responsável cadastrado pela academia:</strong> {data.student.guardian.name} ({data.student.guardian.email})</> : null}</p>
+      <p><strong>Academia:</strong> {data.gym.name}<br /><strong>Aluno:</strong> {data.student.name}<br /><strong>CPF:</strong> {data.student.cpf ? formatCpf(data.student.cpf) : 'não informado no cadastro'}<br /><strong>E-mail da conta:</strong> {data.student.email}{data.student.phone ? <><br /><strong>Telefone:</strong> {data.student.phone}</> : null}{data.student.birthDate ? <><br /><strong>Nascimento:</strong> {data.student.birthDate.split('-').reverse().join('/')}{data.student.minor ? ' (menor de idade)' : ''}</> : null}{data.student.guardian ? <><br /><strong>Responsável cadastrado pela academia:</strong> {data.student.guardian.name} ({data.student.guardian.email})</> : null}</p>
       {data.accepts.length === 0 && <p className="empty">Este aluno ainda não aceitou nenhuma versão do contrato.</p>}
       {data.accepts.map(a => (
         <section key={a.version + '-' + a.at} style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 16 }}>
           <h2 className="display" style={{ fontSize: 18 }}>Versão {a.version}, aceita em {when(a.at)} (horário de Brasília)</h2>
           <ul style={{ lineHeight: 1.7, paddingLeft: 18 }}>
             <li><strong>Como:</strong> conta logada no app da academia, com o e-mail acima, tocando em &quot;Li e aceito&quot; depois de rolar o texto até o fim.</li>
+            <li><strong>Quem aceitou (cadastro na hora do aceite):</strong> {a.name || data.student.name}, CPF {a.cpf ? formatCpf(a.cpf) : 'não informado na época'}, e-mail {a.email}{a.phone ? `, telefone ${a.phone}` : ''}</li>
             {a.by === 'guardian' && <li><strong>Aceito pelo responsável:</strong> {a.guardianName} ({RELATION[a.guardianRelation || ''] || a.guardianRelation}), que confirmou no app ser o responsável legal.</li>}
             <li><strong>Endereço de internet (IP):</strong> {a.ip || 'não registrado'}</li>
             <li><strong>Aparelho:</strong> {a.userAgent || 'não registrado'}</li>
@@ -49,6 +52,19 @@ export default function Comprovante() {
             <li key={c.at}><strong>{c.granted ? 'Autorizou' : 'Não autorizou'}</strong> em {when(c.at)}{c.by === 'guardian' ? `, pelo responsável ${c.guardianName} (${RELATION[c.guardianRelation || ''] || c.guardianRelation})` : ''}. IP {c.ip || 'não registrado'}, app {c.app || 'não registrado'}.</li>
           ))}
         </ul>
+      </section>
+      <section style={{ borderTop: '1px solid var(--line)', paddingTop: 16, marginTop: 16 }}>
+        <h2 className="display" style={{ fontSize: 18 }}>Histórico do contrato (auditoria)</h2>
+        <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Tudo o que aconteceu com o contrato deste aluno, em ordem, com data e hora de Brasília. Nada deste registro pode ser apagado pela equipe.</p>
+        {(data.events || []).length === 0 && <p className="empty">Sem eventos registrados (os registros começaram nesta versão do sistema).</p>}
+        <ol style={{ lineHeight: 1.6, paddingLeft: 20 }}>
+          {(data.events || []).map((e, i) => (
+            <li key={i} style={{ marginBottom: 6 }}>
+              <strong>{when(e.at)}</strong>: {describeEvent(e)}
+              {originOf(e) && <div className="muted" style={{ fontSize: 12, wordBreak: 'break-all' }}>{originOf(e)}</div>}
+            </li>
+          ))}
+        </ol>
       </section>
       <p className="muted" style={{ marginTop: 20, fontSize: 13 }}>Emitido em {when(Date.now())}. Registro mantido pelo sistema da academia.</p>
     </article>

@@ -3,6 +3,7 @@
 // da versão em vigor com as cláusulas em destaque, e os campos de assinatura. Escolhendo um aluno,
 // o nome e o e-mail dele já saem preenchidos.
 import { useState } from 'react'
+import { formatCpf } from '@/lib/cpf.ts'
 import { useGym, useGymData } from '@/components/GymContext.tsx'
 import { Notices } from '@/components/PageHead.tsx'
 import { contractParagraphs } from '@/lib/contract-text.ts'
@@ -75,9 +76,9 @@ export default function ImprimirContrato() {
           <h2 className="contract-title">Contrato de prestação de serviços</h2>
           <div className="contract-party">
             <div><label>Aluno</label><span>{student?.name || ''}</span></div>
-            <div><label>CPF</label><span /></div>
+            <div><label>CPF</label><span>{student?.cpf ? formatCpf(student.cpf) : ''}</span></div>
             <div><label>E-mail</label><span>{student?.email || ''}</span></div>
-            <div><label>Telefone</label><span /></div>
+            <div><label>Telefone</label><span>{student?.phone || ''}</span></div>
           </div>
           <div className="contract-body" style={{ marginTop: 22 }}>
             {contractParagraphs(contract.text).map((p, i) => (

@@ -42,11 +42,31 @@ export function parseMinorInfo(input, { now }) {
   return { ok: true, value: { birthDate, guardian: { name, email } } };
 }
 
+/* CPF: 11 dígitos com os dois dígitos verificadores certos. Guardado só com os números; identifica
+ * o aluno no contrato e no comprovante do aceite. */
+export const normalizeCpf = v => String(v ?? '').replace(/\D/g, '');
+export function isValidCpf(v) {
+  const d = normalizeCpf(v);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) return false;
+  const check = len => {
+    let sum = 0;
+    for (let i = 0; i < len; i++) sum += Number(d[i]) * (len + 1 - i);
+    const r = (sum * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return check(9) === Number(d[9]) && check(10) === Number(d[10]);
+}
+export const formatCpf = v => { const d = normalizeCpf(v); return d.length === 11 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d; };
+
+const cpfTaken = (students, cpf, exceptId) => !!cpf && students.some(s => s.id !== exceptId && s.status !== 'CANCELLED' && s.cpf === cpf);
+
 export function parseStudent(input, { now = Date.now() } = {}) {
   const name = clean(input.name, 80);
   if (!name) return { ok: false, code: 'name', error: 'o aluno precisa de um nome' };
   const email = clean(input.email, 120).toLowerCase();
   if (!EMAIL.test(email)) return { ok: false, code: 'email', error: 'e-mail inválido' };
+  const cpf = normalizeCpf(input.cpf);
+  if (cpf && !isValidCpf(cpf)) return { ok: false, code: 'cpf', error: 'CPF inválido: confira os 11 números' };
   const minor = parseMinorInfo(input, { now });
   if (!minor.ok) return minor;
   return {
@@ -55,6 +75,7 @@ export function parseStudent(input, { now = Date.now() } = {}) {
       name,
       email,
       phone: clean(input.phone, 30),
+      ...(cpf ? { cpf } : {}),
       planName: clean(input.planName, 60),
       ...(minor.value.birthDate ? { birthDate: minor.value.birthDate } : {}),
       ...(minor.value.guardian ? { guardian: minor.value.guardian } : {}),
@@ -68,6 +89,7 @@ export function addStudent(students, value, { id, now }) {
   if (students.some(s => s.email === value.email && s.status !== 'CANCELLED')) {
     const err = new Error('já existe um aluno ativo com esse e-mail'); err.code = 'email-taken'; throw err;
   }
+  if (cpfTaken(students, value.cpf)) { const err = new Error('já existe um aluno ativo com esse CPF'); err.code = 'cpf-taken'; throw err; }
   const student = { id, ...value, createdAt: now, updatedAt: now };
   return { students: [...students, student], student };
 }
@@ -76,7 +98,7 @@ export function addStudent(students, value, { id, now }) {
 export function canRejoin(students, id) {
   const current = students.find(s => s.id === id);
   if (!current || current.status !== 'CANCELLED') return false;
-  return !students.some(s => s.id !== id && s.status !== 'CANCELLED' && s.email === current.email);
+  return !students.some(s => s.id !== id && s.status !== 'CANCELLED' && s.email === current.email) && !cpfTaken(students, current.cpf, id);
 }
 
 export function setStatus(students, id, status, { now }) {
@@ -98,9 +120,10 @@ export function editStudent(students, id, value, { now }) {
   if (students.some(s => s.id !== id && s.status !== 'CANCELLED' && s.email === value.email)) {
     const err = new Error('já existe outro aluno em uso com esse e-mail'); err.code = 'email-taken'; throw err;
   }
-  const { birthDate: _b, guardian: _g, ...rest } = current;
+  if (cpfTaken(students, value.cpf, id)) { const err = new Error('já existe outro aluno em uso com esse CPF'); err.code = 'cpf-taken'; throw err; }
+  const { birthDate: _b, guardian: _g, cpf: _c, ...rest } = current;
   const student = {
-    ...rest, name: value.name, email: value.email, phone: value.phone,
+    ...rest, name: value.name, email: value.email, phone: value.phone, ...(value.cpf ? { cpf: value.cpf } : {}),
     ...(value.birthDate ? { birthDate: value.birthDate } : {}), ...(value.guardian ? { guardian: value.guardian } : {}),
     updatedAt: now
   };

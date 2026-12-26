@@ -9,6 +9,7 @@
  *   db.gymEntries[gymId]           entradas na catraca
  *   db.gymPlans[gymId]             planos
  *   db.gymEquipment[gymId]         aparelhos
+ *   db.gymContractEvents[gymId]    histórico do contrato (auditoria)
  *   db.gymContractAccepts[gymId]   aceites do contrato
  *   db.gymConsents[gymId]          consentimentos (dados de saúde)
  *   db.gymSubscriptions[gymId]     assinaturas do Mercado Pago (débito automático)
@@ -16,7 +17,7 @@
  *   contas dos alunos (db.users + o estado de cada uma), quando a conta é só desta academia
  *   Vercel Blob: logo e APK (o painel apaga, pelo caminho guardado no cadastro) */
 
-export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions', 'gymSignedContracts'];
+export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions', 'gymSignedContracts', 'gymContractEvents'];
 // Chaves por academia que não são listas: apagadas junto, exportadas só no resumo.
 export const GYM_OBJECT_KEYS = ['gymMp'];
 

@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { canManageGym } from './access.js';
 import { currentPeriodUtc, paidFor, canSetActive } from './access-control.js';
+import { appendEvent, changedFields } from './contract-events.js';
 import { parseStudent, addStudent, setStatus, canRejoin, parseMinorInfo, setMinorInfo, editStudent } from './students.js';
 
 export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
@@ -41,6 +42,7 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
       if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
       try {
         const out = addStudent(bucket(ctx.gym.id), parsed.value, { id: newId('a_'), now: now() });
+        appendEvent(db(), ctx.gym.id, { type: 'student-data', at: now(), studentId: out.student.id, actor: { kind: 'staff', id: ctx.user.id, name: ctx.user.name || ctx.user.email || '' }, detail: `cadastro: ${changedFields({}, out.student)}` });
         store(ctx.gym.id, out.students);
         audit(req, 'academia.aluno.create', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.name}` });
         json(res, 200, { ok: true, student: out.student });
@@ -79,7 +81,10 @@ export function academyRoutes({ json, readBody, readSession, isAdmin, audit, db,
       const parsed = parseStudent(body, { now: now() });
       if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
       try {
+        const before = bucket(ctx.gym.id).find(s => s.id === String(body.id || ''));
         const out = editStudent(bucket(ctx.gym.id), String(body.id || ''), parsed.value, { now: now() });
+        const changed = changedFields(before, out.student);
+        if (changed) appendEvent(db(), ctx.gym.id, { type: 'student-data', at: now(), studentId: out.student.id, actor: { kind: 'staff', id: ctx.user.id, name: ctx.user.name || ctx.user.email || '' }, detail: `mudou: ${changed}` });
         store(ctx.gym.id, out.students);
         audit(req, 'academia.aluno.editar', { user: ctx.user, msg: `${ctx.gym.slug}: ${out.student.id}` });
         json(res, 200, { ok: true, student: out.student });

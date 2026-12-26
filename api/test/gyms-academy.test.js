@@ -22,12 +22,13 @@ test('staff are added and removed by user id, one role each', () => {
   assert.throws(() => addStaff(GYM, 'x', 'dono'), err => err.code === 'role');
 });
 
-test('a student needs a name and a valid e-mail, and no CPF is stored', () => {
+test('a student needs a name and a valid e-mail, and a CPF, when given, must be valid', () => {
   assert.equal(parseStudent({ name: '', email: 'a@b.co' }).code, 'name');
   assert.equal(parseStudent({ name: 'Ana', email: 'nao-e-email' }).code, 'email');
-  const r = parseStudent({ name: 'Ana Teste', email: 'Ana@Teste.example', cpf: '000.000.000-00', phone: '11999990000' });
+  assert.equal(parseStudent({ name: 'Ana Teste', email: 'Ana@Teste.example', cpf: '000.000.000-00' }).code, 'cpf');
+  const r = parseStudent({ name: 'Ana Teste', email: 'Ana@Teste.example', cpf: '529.982.247-25', phone: '11999990000' });
   assert.equal(r.value.email, 'ana@teste.example');
-  assert.equal('cpf' in r.value, false);
+  assert.equal(r.value.cpf, '52998224725');
   assert.equal(r.value.status, 'ENROLLED');
 });
 

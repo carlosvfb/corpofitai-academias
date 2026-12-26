@@ -26,6 +26,7 @@ const fresh = () => ({
   gymConsents: { g1: [{ studentId: 's1', kind: 'health', granted: true, at: 1 }] },
   gymSubscriptions: { g1: [{ id: 'sub1', studentId: 's1', preapprovalId: 'pre1', status: 'cancelled' }] },
   gymSignedContracts: { g1: [{ id: 'sc1', studentId: 's1', pathname: 'contratos/g1/s1-abc.pdf', at: 1 }] },
+  gymContractEvents: { g1: [{ type: 'accepted', at: 1, studentId: 's1', version: 1 }] },
   gymMp: { g1: { userId: '777', access: 'v1.sealed.secret', refresh: 'v1.sealed.refresh', connectedAt: 5 } }
 });
 const isAdmin = u => u.admin === true;

@@ -3,7 +3,8 @@
  *
  *   gym.contract = { version, text, sha256, updatedAt }     o texto em vigor (version sobe a cada mudança)
  *   gym.contractHistory = [{ version, text, sha256, updatedAt }]   toda versão que já vigorou
- *   db.gymContractAccepts[gymId] = [{ studentId, email, name, version, sha256, at, ip, userAgent, app }]
+ *   db.gymContractAccepts[gymId] = [{ studentId, email, name, cpf, phone, version, sha256, at, ip, userAgent, app }]
+ *   (nome, e-mail, CPF e telefone como estavam no cadastro na hora do aceite)
  *
  * O aceite guarda a versão e o SHA-256 do texto aceito; o texto de cada versão fica uma vez só no
  * histórico. Assim dá para provar depois o que foi aceito, mesmo que a academia mude o contrato.
@@ -74,7 +75,7 @@ export function cleanOrigin({ ip, userAgent, app } = {}) {
 export function recordAccept(accepts, { contract, student, at, origin, guardian }) {
   const list = Array.isArray(accepts) ? accepts : [];
   if (lastAccept(list, student.id)?.version === contract.version) return list;
-  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, by: guardian ? 'guardian' : 'student', ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}), ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
+  return [...list, { studentId: student.id, email: student.email || '', name: student.name || '', ...(student.cpf ? { cpf: student.cpf } : {}), ...(student.phone ? { phone: student.phone } : {}), version: contract.version, sha256: contract.sha256 || sha256(contract.text), at, by: guardian ? 'guardian' : 'student', ...(guardian ? { guardianName: guardian.name, guardianRelation: guardian.relation } : {}), ...cleanOrigin(origin) }].slice(-ACCEPTS_MAX);
 }
 
 /** O comprovante de um aluno: cada aceite com o texto exato da versão aceita (do histórico). */
