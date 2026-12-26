@@ -71,14 +71,6 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
     if (action === 'cancel' && !window.confirm(`Cancelar o débito automático de ${debit!.name}? O cartão para de ser cobrado. Para voltar, cadastre o cartão de novo.`)) return
     try { await post('/api/academia/assinaturas/acao', { studentId: debit!.studentId, action }); await onChanged() } catch (e) { onError((e as Error).message) }
   }
-  async function link() {
-    try {
-      const r = await post<{ initPoint: string }>('/api/academia/assinaturas', { studentId: debit!.studentId })
-      await navigator.clipboard?.writeText(r.initPoint).catch(() => {})
-      onNotice(`Link de ${debit!.name} copiado. O sistema não envia nada: cole e mande para o aluno pelo WhatsApp ou e-mail. Ele abre, entra no Mercado Pago com o mesmo e-mail do cadastro (${debit!.email}) e cadastra o cartão. O débito liga sozinho quando ele terminar. ${r.initPoint}`)
-      await onChanged()
-    } catch (e) { onError((e as Error).message) }
-  }
   // O link do Mercado Pago para o QR na tela (cria a assinatura pendente, ou reaproveita a que existe).
   async function openQr() {
     try {
@@ -102,7 +94,6 @@ export function DebitCell({ debit, connection, onChanged, onError, onNotice }: {
       <span>{debitLine(debit)}</span>
       {debitActions(debit).map(a => a === 'qr'
         ? <button key={a} className="btn btn-sm btn-primary" onClick={openQr}>Cadastrar cartão · {formatBRL(debit.price)}</button>
-        : a === 'link' ? <button key={a} className="btn btn-sm btn-ghost" onClick={link}>Copiar link para o aluno</button>
         : <button key={a} className={`btn btn-sm ${a === 'cancel' ? 'btn-danger' : ''}`} onClick={() => act(a)}>{ACTION_LABEL[a]}</button>)}
       {qrLink && <CardQrDialog name={debit.name} email={debit.email} amountCents={debit.price} link={qrLink} active={s === 'authorized'} check={checkQr} onCopy={copyQr} onClose={() => setQrLink('')} />}
     </div>

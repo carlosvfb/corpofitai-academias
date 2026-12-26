@@ -6,6 +6,8 @@ import AddressFields, { EMPTY_ADDRESS } from '@/components/AddressFields.tsx'
 import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { STUDENT_STATUS, studentActions } from '@/lib/labels.ts'
+import Pager from '@/components/Pager.tsx'
+import { EMPTY_FILTERS, filterStudents, paginate, type Filters } from '@/lib/student-filter.ts'
 import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
 import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
@@ -21,7 +23,8 @@ export default function Alunos() {
   const post = useGymPost()
   const debits = useDebits()
   const [form, setForm] = useState(EMPTY)
-  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [page, setPage] = useState(1)
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -71,10 +74,13 @@ export default function Alunos() {
     } catch (err) { setError((err as Error).message) }
   }
 
-  const q = query.trim().toLowerCase()
-  const list = (data?.students ?? [])
-    .filter(s => !q || s.name.toLowerCase().includes(q) || s.email.includes(q))
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const all = data?.students ?? []
+  const list = filterStudents(all, filters, id => debits.byStudent.get(id)?.subscription?.status || '')
+  const shown = paginate(list, page)
+  const filtering = JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS)
+  const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => { setFilters(f => ({ ...f, [key]: value })); setPage(1) }
+  const toPage = (p: number) => { setPage(p); document.getElementById('lista-alunos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  const planNames = [...new Set(all.map(s => s.planName).filter((n): n is string => !!n))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
   const activePlans = plans.data?.plans.filter(p => p.active) ?? []
 
   return (
@@ -83,11 +89,56 @@ export default function Alunos() {
       <Notices error={error} notice={notice} />
       <MpBar connection={debits.data?.connection} syncing={debits.syncing} onSync={debits.sync} onError={setError} />
       <div className="grid grid-2">
-        <section className="card" aria-label="Lista de alunos">
-          <div className="field"><label htmlFor="busca">Buscar</label><input id="busca" className="input" placeholder="Nome ou e-mail" value={query} onChange={e => setQuery(e.target.value)} /></div>
-          {data && list.length === 0 && <p className="empty">{q ? 'Ninguém com esse nome.' : 'Nenhum aluno ainda. Matricule o primeiro ao lado.'}</p>}
+        <section className="card" aria-label="Lista de alunos" id="lista-alunos">
+          <div className="field"><label htmlFor="busca">Buscar</label><input id="busca" className="input" placeholder="Nome, e-mail, CPF ou telefone" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="f-status">Situação</label>
+              <select id="f-status" className="select" value={filters.status} onChange={e => setFilter('status', e.target.value as Filters['status'])}>
+                <option value="">Todas</option>
+                <option value="current">Todos menos cancelados</option>
+                {Object.entries(STUDENT_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="f-pay">Mês atual</label>
+              <select id="f-pay" className="select" value={filters.payment} onChange={e => setFilter('payment', e.target.value as Filters['payment'])}>
+                <option value="">Pago ou em aberto</option>
+                <option value="paid">Pago</option>
+                <option value="open">Em aberto</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="f-plan">Plano</label>
+              <select id="f-plan" className="select" value={filters.plan} onChange={e => setFilter('plan', e.target.value)}>
+                <option value="">Todos</option>
+                {planNames.map(n => <option key={n} value={n}>{n}</option>)}
+                <option value="__none">Sem plano</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="f-debit">Cartão</label>
+              <select id="f-debit" className="select" value={filters.debit} onChange={e => setFilter('debit', e.target.value as Filters['debit'])}>
+                <option value="">Todos</option>
+                <option value="authorized">Débito ativo</option>
+                <option value="pending">Cartão não cadastrado</option>
+                <option value="paused">Débito pausado</option>
+                <option value="cancelled">Débito cancelado</option>
+                <option value="none">Sem débito</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="f-sort">Ordem</label>
+              <select id="f-sort" className="select" value={filters.sort} onChange={e => setFilter('sort', e.target.value as Filters['sort'])}>
+                <option value="name">Nome (A a Z)</option>
+                <option value="recent">Matrícula mais recente</option>
+              </select>
+            </div>
+          </div>
+          {filtering && <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>{list.length} de {all.length} alunos · <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setFilters(EMPTY_FILTERS); setPage(1) }}>Limpar filtros</button></p>}
+          {data && list.length === 0 && <p className="empty">{all.length ? 'Nenhum aluno com esses filtros.' : 'Nenhum aluno ainda. Matricule o primeiro ao lado.'}</p>}
           <ul className="rows">
-            {list.map(s => (
+            {shown.items.map(s => (
               <li key={s.id} className="row">
                 <div className="grow"><strong>{s.name}</strong>{s.guardian && <span className="badge badge-warn" style={{ marginLeft: 8 }}>Menor · {s.guardian.name}</span>}<div className="sub">{s.email}{s.planName ? ` · ${s.planName}` : ''}{s.phone ? ` · ${s.phone}` : ''}</div><DebitCell debit={debits.byStudent.get(s.id)} connection={debits.data?.connection} onChanged={debits.reload} onError={setError} onNotice={setNotice} /></div>
                 <span className={`badge ${BADGE[s.status] || ''}`} title={s.status === 'ENROLLED' && !s.paidThisMonth ? 'Fica ativo sozinho quando o pagamento do mês entrar' : undefined}>{STUDENT_STATUS[s.status] || s.status}{s.status === 'ENROLLED' && !s.paidThisMonth ? ' · aguardando pagamento' : ''}</span>
@@ -102,6 +153,7 @@ export default function Alunos() {
               </li>
             ))}
           </ul>
+          <Pager {...shown} onPage={toPage} />
         </section>
         <section className="card" aria-labelledby="matricular">
           <h2 id="matricular" className="display">Matricular</h2>

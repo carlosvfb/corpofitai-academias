@@ -20,13 +20,13 @@ export function shortDate(iso: string): string {
 }
 
 /** O que a recepção pode fazer com o débito de um aluno. */
-export function debitActions(d: StudentDebit): Array<'qr' | 'pause' | 'reactivate' | 'cancel' | 'link'> {
+export function debitActions(d: StudentDebit): Array<'qr' | 'pause' | 'reactivate' | 'cancel'> {
   const s = d.subscription?.status
   if (!d.price) return []
   // Primeiro o QR no balcão: o aluno cadastra o cartão no próprio celular, logado no Mercado Pago, e o
-  // antifraude aprova. O link é para mandar depois, quando o aluno não está no balcão.
-  if (!s || s === 'cancelled') return ['qr', 'link']
-  if (s === 'pending') return ['qr', 'link', 'cancel']
+  // antifraude aprova. A janela do QR também copia o link, para quem não está no balcão.
+  if (!s || s === 'cancelled') return ['qr']
+  if (s === 'pending') return ['qr', 'cancel']
   if (s === 'authorized') return ['pause', 'cancel']
   return ['reactivate', 'cancel']
 }

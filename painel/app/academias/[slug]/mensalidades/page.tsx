@@ -7,6 +7,8 @@ import PageHead, { Notices, Stat } from '@/components/PageHead.tsx'
 import { currentPeriod, formatBRL, reaisToCents, today } from '@/lib/money.ts'
 import { PAYMENT_METHOD, PAYMENT_METHOD_LABEL } from '@/lib/labels.ts'
 import type { Payment, PeriodRow } from '@/lib/types.ts'
+import Pager from '@/components/Pager.tsx'
+import { EMPTY_PERIOD_FILTERS, filterPeriodRows, paginate, type PeriodFilters } from '@/lib/student-filter.ts'
 
 export default function Mensalidades() {
   const { name, role } = useGym()
@@ -21,10 +23,19 @@ export default function Mensalidades() {
   const [paidOn, setPaidOn] = useState(today())
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [filters, setFilters] = useState<PeriodFilters>(EMPTY_PERIOD_FILTERS)
+  const [page, setPage] = useState(1)
 
   const rows = data?.status ?? []
   const open = rows.filter(r => !r.paid)
   const received = (data?.payments ?? []).reduce((sum, p) => sum + p.amountCents, 0)
+  const filtered = filterPeriodRows(rows, filters)
+  const shown = paginate(filtered, page)
+  const filtering = JSON.stringify(filters) !== JSON.stringify(EMPTY_PERIOD_FILTERS)
+  const setFilter = <K extends keyof PeriodFilters>(key: K, value: PeriodFilters[K]) => { setFilters(f => ({ ...f, [key]: value })); setPage(1) }
+  const toPage = (p: number) => { setPage(p); document.getElementById('situacao-mes')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+  // Registrar pelo botão da lista leva ao formulário, que fica do lado (ou embaixo, no celular).
+  const pick = (id: string) => { setStudentId(id); document.getElementById('registrar')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
   async function register(e: FormEvent) {
     e.preventDefault()
@@ -46,7 +57,7 @@ export default function Mensalidades() {
       <PageHead eyebrow={name} title="Mensalidades">
         <div className="field" style={{ margin: 0 }}>
           <label htmlFor="periodo">Mês</label>
-          <input id="periodo" className="input" type="month" value={period} onChange={e => e.target.value && setPeriod(e.target.value)} />
+          <input id="periodo" className="input" type="month" value={period} onChange={e => { if (e.target.value) { setPeriod(e.target.value); setPage(1) } }} />
         </div>
       </PageHead>
       <Notices error={error} notice={notice} />
@@ -56,11 +67,31 @@ export default function Mensalidades() {
         <Stat label="Recebido" value={data ? formatBRL(received) : '–'} hint={period} small />
       </div>
       <div className="grid grid-2">
-        <section className="card" aria-label="Situação do mês">
+        <section className="card" aria-label="Situação do mês" id="situacao-mes">
           <h2 className="display">Situação de {period}</h2>
+          <div className="field"><label htmlFor="m-busca">Buscar</label><input id="m-busca" className="input" placeholder="Nome do aluno" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="m-f-paid">Situação</label>
+              <select id="m-f-paid" className="select" value={filters.paid} onChange={e => setFilter('paid', e.target.value as PeriodFilters['paid'])}>
+                <option value="">Pagos e em aberto</option>
+                <option value="paid">Pagos</option>
+                <option value="open">Em aberto</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="m-f-method">Forma de pagamento</label>
+              <select id="m-f-method" className="select" value={filters.method} onChange={e => setFilter('method', e.target.value)}>
+                <option value="">Todas</option>
+                {Object.entries(PAYMENT_METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+          </div>
+          {filtering && <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>{filtered.length} de {rows.length} alunos · <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setFilters(EMPTY_PERIOD_FILTERS); setPage(1) }}>Limpar filtros</button></p>}
           {data && rows.length === 0 && <p className="empty">Nenhum aluno matriculado.</p>}
+          {data && rows.length > 0 && filtered.length === 0 && <p className="empty">Nenhum aluno com esses filtros.</p>}
           <ul className="rows">
-            {rows.map(r => (
+            {shown.items.map(r => (
               <li key={r.studentId} className="row">
                 <div className="grow">
                   <strong>{r.name}</strong>
@@ -69,11 +100,12 @@ export default function Mensalidades() {
                 {r.paid
                   ? <span className="badge badge-ok">Pago</span>
                   : canRegister
-                    ? <button className="btn btn-sm" onClick={() => setStudentId(r.studentId)}>Registrar</button>
+                    ? <button className="btn btn-sm" onClick={() => pick(r.studentId)}>Registrar</button>
                     : <span className="badge badge-warn">Em aberto</span>}
               </li>
             ))}
           </ul>
+          <Pager {...shown} onPage={toPage} />
         </section>
         <section className="card" aria-labelledby="registrar">
           <h2 id="registrar" className="display">Registrar pagamento</h2>
