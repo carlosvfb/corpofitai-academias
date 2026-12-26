@@ -6,6 +6,9 @@ import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { canManage } from '@/lib/labels.ts'
 import { formatBRL, reaisToCents } from '@/lib/money.ts'
 import type { Plan } from '@/lib/types.ts'
+import Pager from '@/components/Pager.tsx'
+import { paginate } from '@/lib/student-filter.ts'
+import { EMPTY_PLAN_FILTERS, filterPlans, type PlanFilters } from '@/lib/list-filter.ts'
 
 export default function Planos() {
   const { name, role } = useGym()
@@ -16,6 +19,14 @@ export default function Planos() {
   const [price, setPrice] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [filters, setFilters] = useState<PlanFilters>(EMPTY_PLAN_FILTERS)
+  const [page, setPage] = useState(1)
+  const all = data?.plans ?? []
+  const filtered = filterPlans(all, filters)
+  const shown = paginate(filtered, page)
+  const filtering = filters.query !== '' || filters.status !== ''
+  const setFilter = <K extends keyof PlanFilters>(key: K, value: PlanFilters[K]) => { setFilters(f => ({ ...f, [key]: value })); setPage(1) }
+  const toPage = (p: number) => { setPage(p); document.getElementById('lista-planos')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
   async function create(e: FormEvent) {
     e.preventDefault()
@@ -42,10 +53,31 @@ export default function Planos() {
       <PageHead eyebrow={name} title="Planos" />
       <Notices error={error} notice={notice} />
       <div className={manager ? 'grid grid-2' : 'grid'}>
-        <section className="card" aria-label="Lista de planos">
-          {data?.plans.length === 0 && <p className="empty">Nenhum plano cadastrado.</p>}
+        <section className="card" aria-label="Lista de planos" id="lista-planos">
+          <div className="field"><label htmlFor="pl-busca">Buscar</label><input id="pl-busca" className="input" placeholder="Nome do plano" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="pl-status">Situação</label>
+              <select id="pl-status" className="select" value={filters.status} onChange={e => setFilter('status', e.target.value as PlanFilters['status'])}>
+                <option value="">Ativos e pausados</option>
+                <option value="active">Ativos</option>
+                <option value="paused">Pausados</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="pl-sort">Ordem</label>
+              <select id="pl-sort" className="select" value={filters.sort} onChange={e => setFilter('sort', e.target.value as PlanFilters['sort'])}>
+                <option value="name">Nome (A a Z)</option>
+                <option value="cheap">Menor valor</option>
+                <option value="expensive">Maior valor</option>
+              </select>
+            </div>
+          </div>
+          {filtering && <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>{filtered.length} de {all.length} planos · <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setFilters(EMPTY_PLAN_FILTERS); setPage(1) }}>Limpar filtros</button></p>}
+          {data && all.length === 0 && <p className="empty">Nenhum plano cadastrado.</p>}
+          {data && all.length > 0 && filtered.length === 0 && <p className="empty">Nenhum plano com esses filtros.</p>}
           <ul className="rows">
-            {data?.plans.map(p => (
+            {shown.items.map(p => (
               <li key={p.id} className="row">
                 <div className="grow"><strong>{p.name}</strong><div className="sub">{formatBRL(p.priceCents)} por mês</div></div>
                 <span className={`badge ${p.active ? 'badge-ok' : ''}`}>{p.active ? 'Ativo' : 'Pausado'}</span>
@@ -53,6 +85,7 @@ export default function Planos() {
               </li>
             ))}
           </ul>
+          <Pager {...shown} onPage={toPage} noun={['plano', 'planos']} />
         </section>
         {manager && (
           <section className="card" aria-labelledby="novo-plano">

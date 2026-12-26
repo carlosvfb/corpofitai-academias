@@ -8,6 +8,9 @@ import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
 import PageHead, { Notices } from '@/components/PageHead.tsx'
 import { ROLE, canManage } from '@/lib/labels.ts'
 import type { StaffInvite, StaffRow } from '@/lib/types.ts'
+import Pager from '@/components/Pager.tsx'
+import { paginate } from '@/lib/student-filter.ts'
+import { EMPTY_TEAM_FILTERS, filterTeam, teamRows, type TeamFilters } from '@/lib/list-filter.ts'
 
 const ROLE_HINT: Record<string, string> = {
   reception: 'Entra pelo painel (Primeiro acesso em /login/academias): cadastra alunos e o cartão da mensalidade, troca planos, acompanha as mensalidades e libera a catraca. Não registra pagamento à mão nem ativa aluno.',
@@ -25,10 +28,18 @@ export default function Equipe() {
   const [newRole, setNewRole] = useState('professor')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [filters, setFilters] = useState<TeamFilters>(EMPTY_TEAM_FILTERS)
+  const [page, setPage] = useState(1)
 
   const canRemove = (r: string) => isAdmin || (role === 'manager' && (r === 'reception' || r === 'professor'))
   const invites = data?.invites || []
   const empty = data && data.staff.length === 0 && invites.length === 0
+  const rows = teamRows(data?.staff || [], invites)
+  const filtered = filterTeam(rows, filters)
+  const shown = paginate(filtered, page)
+  const filtering = JSON.stringify(filters) !== JSON.stringify(EMPTY_TEAM_FILTERS)
+  const setFilter = <K extends keyof TeamFilters>(key: K, value: TeamFilters[K]) => { setFilters(f => ({ ...f, [key]: value })); setPage(1) }
+  const toPage = (p: number) => { setPage(p); document.getElementById('lista-equipe')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
 
   async function add(e: FormEvent) {
     e.preventDefault()
@@ -61,24 +72,46 @@ export default function Equipe() {
       <PageHead eyebrow={name} title="Equipe" />
       <Notices error={error} notice={notice} />
       <div className={manager ? 'grid grid-2' : 'grid'}>
-        <section className="card" aria-label="Pessoas da equipe">
+        <section className="card" aria-label="Pessoas da equipe" id="lista-equipe">
+          <div className="field"><label htmlFor="e-busca">Buscar</label><input id="e-busca" className="input" placeholder="Nome ou e-mail do convite" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <div className="form-row">
+            <div className="field">
+              <label htmlFor="e-role">Função</label>
+              <select id="e-role" className="select" value={filters.role} onChange={e => setFilter('role', e.target.value)}>
+                <option value="">Todas</option>
+                <option value="manager">Gerente</option>
+                <option value="reception">Recepção</option>
+                <option value="professor">Professor</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="e-kind">Situação</label>
+              <select id="e-kind" className="select" value={filters.kind} onChange={e => setFilter('kind', e.target.value as TeamFilters['kind'])}>
+                <option value="">Todos</option>
+                <option value="member">Na equipe</option>
+                <option value="invite">Convite pendente</option>
+              </select>
+            </div>
+          </div>
+          {filtering && <p className="muted" style={{ fontSize: 13, margin: '12px 0 0' }}>{filtered.length} de {rows.length} · <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setFilters(EMPTY_TEAM_FILTERS); setPage(1) }}>Limpar filtros</button></p>}
           {empty && <p className="empty">Ninguém na equipe ainda.</p>}
+          {!empty && data && filtered.length === 0 && <p className="empty">Ninguém com esses filtros.</p>}
           <ul className="rows">
-            {data?.staff.map(row => (
-              <li key={row.userId} className="row">
-                <div className="grow"><strong>{row.name}</strong></div>
-                <span className={`badge ${row.role === 'manager' ? 'badge-brand' : ''}`}>{ROLE[row.role] || row.role}</span>
-                {canRemove(row.role) && <button className="btn btn-sm btn-danger" onClick={() => remove(row)}>Remover</button>}
+            {shown.items.map(r => r.staff ? (
+              <li key={r.key} className="row">
+                <div className="grow"><strong>{r.staff.name}</strong></div>
+                <span className={`badge ${r.role === 'manager' ? 'badge-brand' : ''}`}>{ROLE[r.role] || r.role}</span>
+                {canRemove(r.role) && <button className="btn btn-sm btn-danger" onClick={() => remove(r.staff!)}>Remover</button>}
               </li>
-            ))}
-            {invites.map(inv => (
-              <li key={inv.email} className="row">
-                <div className="grow"><strong>{inv.email}</strong><div className="muted small">{pendingInviteLine(inv.role)}</div></div>
-                <span className="badge">{ROLE[inv.role] || inv.role}</span>
-                {canRemove(inv.role) && <button className="btn btn-sm btn-danger" onClick={() => cancelInvite(inv)}>Cancelar</button>}
+            ) : r.invite ? (
+              <li key={r.key} className="row">
+                <div className="grow"><strong>{r.invite.email}</strong><div className="muted small">{pendingInviteLine(r.role)}</div></div>
+                <span className="badge">{ROLE[r.role] || r.role}</span>
+                {canRemove(r.role) && <button className="btn btn-sm btn-danger" onClick={() => cancelInvite(r.invite!)}>Cancelar</button>}
               </li>
-            ))}
+            ) : null)}
           </ul>
+          <Pager {...shown} onPage={toPage} noun={['pessoa', 'pessoas']} />
         </section>
         {manager && (
           <section className="card" aria-labelledby="adicionar">
