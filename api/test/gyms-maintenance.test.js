@@ -135,3 +135,27 @@ test('a student reports a problem; maintenance sees it, marks the device and res
   assert.equal(mec.state.db.gymEquipmentReports.g1[0].status, 'resolved');
   assert.equal(mec.state.db.gymEquipmentReports.g1[0].answer, 'apertado');
 });
+
+/* ---------- cores das etiquetas, escolhidas pela academia ---------- */
+import { parseLabelColors } from '../gyms/equipment.js';
+
+test('label colours are three hex colours, or null to go back to the gym brand', () => {
+  assert.deepEqual(parseLabelColors({ bg: '#0B2A5B', number: '#ffd400', text: '#ffffff' }).value, { bg: '#0b2a5b', number: '#ffd400', text: '#ffffff' });
+  assert.equal(parseLabelColors({ bg: 'azul', number: '#ffd400', text: '#ffffff' }).code, 'color');
+  assert.equal(parseLabelColors({ bg: '#000000', number: '#ffd400' }).code, 'color');
+  assert.deepEqual(parseLabelColors(null), { ok: true, value: null });
+});
+
+test('only the manager saves the label colours; staff read them with the devices', async () => {
+  const rec = harness({ id: 'rec' });
+  assert.equal((await rec.call('POST /api/academia/etiquetas/cores', '/x?gym=alfa', { bg: '#000000', number: '#ffffff', text: '#ffffff' })).code, 403);
+  const boss = harness({ id: 'gerente' });
+  const saved = await boss.call('POST /api/academia/etiquetas/cores', '/x?gym=alfa', { bg: '#0B2A5B', number: '#ffd400', text: '#ffffff' });
+  assert.equal(saved.code, 200);
+  assert.deepEqual(boss.state.db.gyms[0].labelColors, { bg: '#0b2a5b', number: '#ffd400', text: '#ffffff' });
+  const list = await boss.call('GET /api/academia/equipamentos', '/x?gym=alfa');
+  assert.deepEqual(list.body.labelColors, { bg: '#0b2a5b', number: '#ffd400', text: '#ffffff' });
+  await boss.call('POST /api/academia/etiquetas/cores', '/x?gym=alfa', null);
+  assert.equal(boss.state.db.gyms[0].labelColors, undefined);
+  assert.equal((await boss.call('GET /api/academia/equipamentos', '/x?gym=alfa')).body.labelColors, null);
+});

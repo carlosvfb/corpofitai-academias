@@ -1,14 +1,18 @@
 'use client'
 // Etiquetas das máquinas para imprimir e colar: a logo da academia em cima, o número bem grande e o
-// nome do exercício embaixo, nas cores da academia (lib/label-colors.ts escolhe as que se leem de
-// longe). Cada etiqueta sai com 9 cm de largura por 13 cm de altura, quatro por folha A4, com
+// nome do exercício embaixo. As cores (fundo, número e nome) o gerente escolhe aqui; sem escolha,
+// vêm da marca da academia (lib/label-colors.ts escolhe as que se leem de longe). Cada etiqueta sai com 9 cm de largura por 13 cm de altura, quatro por folha A4, com
 // linhas pontilhadas para o corte.
-import { useState } from 'react'
-import { useGym, useGymData } from '@/components/GymContext.tsx'
+import { useEffect, useState } from 'react'
+import { useGym, useGymData, useGymPost } from '@/components/GymContext.tsx'
+import { canManage } from '@/lib/labels.ts'
 import { Notices } from '@/components/PageHead.tsx'
 import type { Equipment } from '@/lib/types.ts'
 import { deviceLabels } from '@/lib/devices.ts'
-import { labelColors } from '@/lib/label-colors.ts'
+import { labelColors, contrastRatio, LABEL_MIN_CONTRAST } from '@/lib/label-colors.ts'
+
+type Colors = { bg: string; number: string; text: string }
+const COLOR_FIELDS: Array<[keyof Colors, string]> = [['bg', 'Fundo'], ['number', 'Número'], ['text', 'Nome do exercício']]
 
 const PER_SHEET = 4
 
@@ -42,15 +46,33 @@ const PRINT_CSS = `
 const chunk = <T,>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size))
 
 export default function Etiquetas() {
-  const { name, logoUrl, brand } = useGym()
-  const { data, error } = useGymData<{ equipment: Equipment[] }>('/api/academia/equipamentos')
+  const { name, logoUrl, brand, role } = useGym()
+  const manager = canManage(role)
+  const { data, error, reload } = useGymData<{ equipment: Equipment[]; labelColors: Colors | null }>('/api/academia/equipamentos')
+  const post = useGymPost()
   const [only, setOnly] = useState('')
+  const fromBrand = labelColors(brand?.primary, brand?.accent)
+  const [colors, setColors] = useState<Colors>(fromBrand)
+  const [saved, setSaved] = useState<Colors | null>(null)
+  const [msg, setMsg] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (data) { setSaved(data.labelColors); setColors(data.labelColors || fromBrand) } }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <Notices error={error} notice={error ? '' : 'Carregando…'} />
+
+  const changed = JSON.stringify(colors) !== JSON.stringify(saved || fromBrand)
+  const weak = (['number', 'text'] as const).filter(k => contrastRatio(colors[k], colors.bg) < LABEL_MIN_CONTRAST)
+  async function save(next: Colors | null) {
+    setBusy(true); setMsg('')
+    try {
+      await post('/api/academia/etiquetas/cores', next || {})
+      setMsg(next ? 'Cores das etiquetas salvas.' : 'As etiquetas voltaram para as cores da academia.')
+      await reload()
+    } catch (e) { setMsg((e as Error).message) } finally { setBusy(false) }
+  }
 
   const all = deviceLabels(data.equipment)
   const labels = only ? all.filter(l => l.number === only) : all
   const sheets = chunk(labels, PER_SHEET)
-  const colors = labelColors(brand?.primary, brand?.accent)
   const vars = { ['--label-bg' as string]: colors.bg, ['--label-number' as string]: colors.number, ['--label-text' as string]: colors.text }
 
   return (
@@ -68,6 +90,28 @@ export default function Etiquetas() {
               {all.map(l => <option key={l.number + l.label} value={l.number}>Só a {l.number} · {l.label}</option>)}
             </select>
           )}
+        </div>
+        <div className="card" style={{ padding: 16, display: 'grid', gap: 12 }}>
+          <strong>Cores das etiquetas</strong>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'end' }}>
+            {COLOR_FIELDS.map(([k, label]) => (
+              <label key={k} className="field" style={{ margin: 0, display: 'grid', gap: 6 }}>
+                <span>{label}</span>
+                <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input type="color" className="input" style={{ width: 56, height: 40, padding: 4 }} value={colors[k]} disabled={!manager} onChange={e => setColors(c => ({ ...c, [k]: e.target.value }))} />
+                  <code style={{ fontSize: 13 }}>{colors[k]}</code>
+                </span>
+              </label>
+            ))}
+          </div>
+          {weak.length > 0 && <p className="muted" style={{ margin: 0, color: 'var(--warn, #f5a524)' }}>Pouco contraste {weak.length === 2 ? 'no número e no nome' : weak[0] === 'number' ? 'no número' : 'no nome'}: de longe fica difícil de ler. Escolha uma cor mais clara ou mais escura que o fundo.</p>}
+          {manager ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="btn btn-sm btn-primary" disabled={busy || !changed} onClick={() => save(colors)}>{busy ? 'Salvando…' : 'Salvar cores'}</button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => { setColors(fromBrand); if (saved) save(null) }}>Usar as cores da academia</button>
+              {msg && <span className="muted" role="status">{msg}</span>}
+            </div>
+          ) : <p className="muted" style={{ margin: 0 }}>Só o gerente muda as cores.</p>}
         </div>
         <p className="muted" style={{ margin: 0 }}>
           Cada etiqueta sai com <strong>9 cm de largura por 13 cm de altura</strong>, quatro por folha A4. Corte nas linhas pontilhadas.

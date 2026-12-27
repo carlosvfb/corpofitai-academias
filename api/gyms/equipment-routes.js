@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import { canManageGym, canMaintainGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
-import { parseEquipment, addEquipment, editEquipment, removeEquipment, setEquipmentStatus, parseStatusChange, publicMaintenance, seedFromKit, numbersFromDevices, nextNumber, NUMBERABLE } from './equipment.js';
+import { parseEquipment, addEquipment, editEquipment, removeEquipment, setEquipmentStatus, parseStatusChange, publicMaintenance, parseLabelColors, seedFromKit, numbersFromDevices, nextNumber, NUMBERABLE } from './equipment.js';
 import { appendLog, historyOf, parseReport, openReportsFor, appendReport, resolveReport } from './maintenance.js';
 import { KIT_EQUIPMENT, KIT_MACHINES, KIT_GROUPS, cleanKit, kitOf } from './kit.js';
 
@@ -63,7 +63,7 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
     'GET /api/academia/equipamentos': async (req, res) => {
       const ctx = maintainGuard(req, res);
       if (!ctx) return;
-      json(res, 200, { equipment: seededList(ctx.gym), kinds: NUMBERABLE.map(({ id, label, group }) => ({ id, label, group })), nextNumber: nextNumber(list(ctx.gym.id)) });
+      json(res, 200, { equipment: seededList(ctx.gym), kinds: NUMBERABLE.map(({ id, label, group }) => ({ id, label, group })), nextNumber: nextNumber(list(ctx.gym.id)), labelColors: ctx.gym.labelColors || null });
     },
 
     'POST /api/academia/equipamentos': async (req, res) => {
@@ -96,6 +96,24 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
       saveDb();
       audit(req, 'academia.equipamento.situacao', { user: ctx.user, msg: `${ctx.gym.slug}: ${before.number || before.id} ${before.status} -> ${status}` });
       json(res, 200, { ok: true });
+    },
+
+    // As cores das etiquetas das máquinas (fundo, número, nome). Só o gerente; sem cores volta à marca.
+    'POST /api/academia/etiquetas/cores': async (req, res) => {
+      const ctx = guard(req, res);
+      if (!ctx || !managerOnly(ctx, res, 'muda as cores das etiquetas')) return;
+      const body = await readBody(req);
+      const reset = !body || !['bg', 'number', 'text'].some(k => k in body);
+      const parsed = parseLabelColors(reset ? null : body);
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      db().gyms = db().gyms.map(g => {
+        if (g.id !== ctx.gym.id) return g;
+        const { labelColors: _old, ...rest } = g;
+        return parsed.value ? { ...rest, labelColors: parsed.value } : rest;
+      });
+      saveDb();
+      audit(req, 'academia.etiquetas.cores', { user: ctx.user, msg: `${ctx.gym.slug}: ${parsed.value ? Object.values(parsed.value).join(' ') : 'cores da marca'}` });
+      json(res, 200, { ok: true, labelColors: parsed.value });
     },
 
     // O histórico de um aparelho: quem mudou a situação, quando, de quê para quê, por quê.

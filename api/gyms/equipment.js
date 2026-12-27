@@ -92,6 +92,21 @@ export function setEquipmentStatus(list, id, status, { note = '', eta = '', at, 
   });
 }
 
+const HEX = /^#([0-9a-f]{6})$/i;
+
+/** As cores que a academia escolheu para as etiquetas das máquinas: fundo, número e nome do
+ *  exercício. null volta para as cores da marca. */
+export function parseLabelColors(input) {
+  if (input === null) return { ok: true, value: null };
+  const out = {};
+  for (const k of ['bg', 'number', 'text']) {
+    const v = typeof input?.[k] === 'string' ? input[k].trim() : '';
+    if (!HEX.test(v)) return fail('color', 'escolha as três cores (fundo, número e nome)');
+    out[k] = v.toLowerCase();
+  }
+  return { ok: true, value: out };
+}
+
 /** O que o app recebe (sem login): os aparelhos numerados parados, sem o motivo interno. */
 export function publicMaintenance(list) {
   return (Array.isArray(list) ? list : [])
