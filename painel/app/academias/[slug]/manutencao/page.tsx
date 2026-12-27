@@ -14,6 +14,7 @@ import { today } from '@/lib/money.ts'
 import { paginate } from '@/lib/student-filter.ts'
 import { EMPTY_DEVICE_FILTERS, etaInfo, filterDevices, maintenanceCounts, sinceLabel, type DeviceFilters } from '@/lib/maintenance-view.ts'
 import type { DeviceKind, DeviceReport, Equipment } from '@/lib/types.ts'
+import FiltersToggle, { activeFilters } from '@/components/FiltersToggle.tsx'
 
 const BADGE: Record<string, string> = { OK: 'badge-ok', MANUTENCAO: 'badge-warn', FORA: 'badge-bad' }
 const when = (ms: number) => new Date(ms).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' })
@@ -136,6 +137,7 @@ export default function Manutencao() {
       <section className="card" aria-label="Aparelhos" id="lista-aparelhos">
         <h2 className="display">Aparelhos</h2>
         <div className="field"><label htmlFor="mt-busca">Buscar</label><input id="mt-busca" className="input" placeholder="Número ou nome do aparelho" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+        <FiltersToggle active={activeFilters(filters, EMPTY_DEVICE_FILTERS)} />
         <div className="form-row">
           <div className="field">
             <label htmlFor="mt-status">Situação</label>

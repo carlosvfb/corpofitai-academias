@@ -15,6 +15,20 @@ type Colors = { bg: string; number: string; text: string }
 const COLOR_FIELDS: Array<[keyof Colors, string]> = [['bg', 'Fundo'], ['number', 'Número'], ['text', 'Nome do exercício']]
 
 const PER_SHEET = 4
+// Largura da folha A4 na tela (210 mm a 96 dpi), para encolher a prévia em telas menores.
+const SHEET_PX = 794
+
+/** No celular a prévia da folha encolhe para caber na tela; a impressão sai sempre no tamanho real. */
+function useSheetScale(): number {
+  const [scale, setScale] = useState(1)
+  useEffect(() => {
+    const fit = () => setScale(Math.min(1, (document.documentElement.clientWidth - 32) / SHEET_PX))
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+  return scale
+}
 
 // Folha A4 (210 x 297 mm) com uma grade de 2 x 2 células de 90 x 130 mm, centrada. A linha
 // pontilhada contorna cada célula: é por ali que se corta. A etiqueta colorida fica 3 mm para dentro,
@@ -38,7 +52,7 @@ const PRINT_CSS = `
   .shell, .main { display: block !important; padding: 0 !important; margin: 0 !important; background: #fff !important }
   body { background: #fff !important }
   .sheets { gap: 0 !important; display: block !important }
-  .sheet { box-shadow: none !important; break-after: page; page-break-after: always }
+  .sheet { box-shadow: none !important; break-after: page; page-break-after: always; zoom: 1 !important }
   .sheet:last-child { break-after: auto; page-break-after: auto }
 }
 `
@@ -51,6 +65,7 @@ export default function Etiquetas() {
   const { data, error, reload } = useGymData<{ equipment: Equipment[]; labelColors: Colors | null }>('/api/academia/equipamentos')
   const post = useGymPost()
   const [only, setOnly] = useState('')
+  const scale = useSheetScale()
   const fromBrand = labelColors(brand?.primary, brand?.accent)
   const [colors, setColors] = useState<Colors>(fromBrand)
   const [saved, setSaved] = useState<Colors | null>(null)
@@ -121,7 +136,7 @@ export default function Etiquetas() {
       {!all.length && <p className="empty">Nenhum aparelho com número ainda. Dê um número aos aparelhos em Equipamentos.</p>}
       <div className="sheets" style={vars}>
         {sheets.map((sheet, i) => (
-          <div key={i} className="sheet" aria-label={`Folha ${i + 1} de ${sheets.length}`}>
+          <div key={i} className="sheet" style={scale < 1 ? { zoom: scale } : undefined} aria-label={`Folha ${i + 1} de ${sheets.length}`}>
             {[...sheet, ...Array(PER_SHEET - sheet.length).fill(null)].map((l, j) => l ? (
               <div key={l.number + l.label} className="cell">
                 <section className="label" aria-label={`Máquina ${l.number}`}>

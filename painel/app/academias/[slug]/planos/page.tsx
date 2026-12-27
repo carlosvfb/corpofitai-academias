@@ -9,6 +9,7 @@ import type { Plan } from '@/lib/types.ts'
 import Pager from '@/components/Pager.tsx'
 import { paginate } from '@/lib/student-filter.ts'
 import { EMPTY_PLAN_FILTERS, filterPlans, type PlanFilters } from '@/lib/list-filter.ts'
+import FiltersToggle, { activeFilters } from '@/components/FiltersToggle.tsx'
 
 export default function Planos() {
   const { name, role } = useGym()
@@ -55,6 +56,7 @@ export default function Planos() {
       <div className={manager ? 'grid grid-2' : 'grid'}>
         <section className="card" aria-label="Lista de planos" id="lista-planos">
           <div className="field"><label htmlFor="pl-busca">Buscar</label><input id="pl-busca" className="input" placeholder="Nome do plano" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <FiltersToggle active={activeFilters(filters, EMPTY_PLAN_FILTERS)} />
           <div className="form-row">
             <div className="field">
               <label htmlFor="pl-status">Situação</label>

@@ -7,6 +7,7 @@ import SideNav from '@/components/SideNav.tsx'
 import LogoutButton from '@/components/LogoutButton.tsx'
 import { GymProvider } from '@/components/GymContext.tsx'
 import RoleGate from '@/components/RoleGate.tsx'
+import SidePanel from '@/components/SidePanel.tsx'
 
 export default async function GymLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -33,19 +34,20 @@ export default async function GymLayout({ children, params }: { children: React.
 
   return (
     <div className="shell" style={{ ['--brand' as string]: brand, ['--brand-ink' as string]: inkFor(brand) }}>
-      <aside className="side">
+      <SidePanel head={
         <div className="side-gym">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <span className="logo">{gym.logoUrl ? <img src={gym.logoUrl} alt="" /> : gym.name.slice(0, 1).toUpperCase()}</span>
           <div><strong>{gym.name}</strong><span className="eyebrow">{ROLE[gym.role] || gym.role}</span></div>
         </div>
+      }>
         <SideNav items={items} />
         <div className="side-foot">
           {(me.gyms.length > 1 || me.user.admin) && <Link className="who" href={me.user.admin ? '/admin' : '/academias'}>← {me.user.admin ? 'Central CorpoFit' : 'Trocar de academia'}</Link>}
           <p className="who">Logado como <b>{me.user.name}</b></p>
           <LogoutButton to="/login/academias" />
         </div>
-      </aside>
+      </SidePanel>
       <main className="main">
         <GymProvider value={{ id: gym.id, slug: gym.slug, name: gym.name, role: gym.role, logoUrl: gym.logoUrl || '', brand: { primary: gym.brand?.primary, accent: gym.brand?.accent } }}><RoleGate role={gym.role} home={`${base}/manutencao`}>{children}</RoleGate></GymProvider>
       </main>

@@ -9,6 +9,7 @@ import { PAYMENT_METHOD, PAYMENT_METHOD_LABEL } from '@/lib/labels.ts'
 import type { Payment, PeriodRow } from '@/lib/types.ts'
 import Pager from '@/components/Pager.tsx'
 import { EMPTY_PERIOD_FILTERS, filterPeriodRows, paginate, type PeriodFilters } from '@/lib/student-filter.ts'
+import FiltersToggle, { activeFilters } from '@/components/FiltersToggle.tsx'
 
 export default function Mensalidades() {
   const { name, role } = useGym()
@@ -70,6 +71,7 @@ export default function Mensalidades() {
         <section className="card" aria-label="Situação do mês" id="situacao-mes">
           <h2 className="display">Situação de {period}</h2>
           <div className="field"><label htmlFor="m-busca">Buscar</label><input id="m-busca" className="input" placeholder="Nome do aluno" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <FiltersToggle active={activeFilters(filters, EMPTY_PERIOD_FILTERS)} />
           <div className="form-row">
             <div className="field">
               <label htmlFor="m-f-paid">Situação</label>

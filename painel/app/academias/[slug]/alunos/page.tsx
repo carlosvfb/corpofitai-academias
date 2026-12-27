@@ -12,6 +12,7 @@ import type { Plan, Student } from '@/lib/types.ts'
 import { isMinorBirth } from '@/lib/minor.ts'
 import { MpBar, DebitCell, useDebits } from '@/components/DebitPanel.tsx'
 import StudentEditor from '@/components/StudentEditor.tsx'
+import FiltersToggle, { activeFilters } from '@/components/FiltersToggle.tsx'
 
 const EMPTY = { ...EMPTY_ADDRESS, name: '', email: '', cpf: '', phone: '', planName: '', birthDate: '', guardianName: '', guardianEmail: '' }
 const BADGE: Record<string, string> = { ACTIVE: 'badge-ok', ENROLLED: 'badge-brand', SUSPENDED: 'badge-warn', CANCELLED: 'badge-bad' }
@@ -91,6 +92,7 @@ export default function Alunos() {
       <div className="grid grid-2">
         <section className="card" aria-label="Lista de alunos" id="lista-alunos">
           <div className="field"><label htmlFor="busca">Buscar</label><input id="busca" className="input" placeholder="Nome, e-mail, CPF ou telefone" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <FiltersToggle active={activeFilters(filters, EMPTY_FILTERS)} />
           <div className="form-row">
             <div className="field">
               <label htmlFor="f-status">Situação</label>

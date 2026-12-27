@@ -11,6 +11,7 @@ import type { StaffInvite, StaffRow } from '@/lib/types.ts'
 import Pager from '@/components/Pager.tsx'
 import { paginate } from '@/lib/student-filter.ts'
 import { EMPTY_TEAM_FILTERS, filterTeam, teamRows, type TeamFilters } from '@/lib/list-filter.ts'
+import FiltersToggle, { activeFilters } from '@/components/FiltersToggle.tsx'
 
 const ROLE_HINT: Record<string, string> = {
   reception: 'Entra pelo painel (Primeiro acesso em /login/academias): cadastra alunos e o cartão da mensalidade, troca planos, acompanha as mensalidades e libera a catraca. Não registra pagamento à mão nem ativa aluno.',
@@ -75,6 +76,7 @@ export default function Equipe() {
       <div className={manager ? 'grid grid-2' : 'grid'}>
         <section className="card" aria-label="Pessoas da equipe" id="lista-equipe">
           <div className="field"><label htmlFor="e-busca">Buscar</label><input id="e-busca" className="input" placeholder="Nome ou e-mail do convite" value={filters.query} onChange={e => setFilter('query', e.target.value)} /></div>
+          <FiltersToggle active={activeFilters(filters, EMPTY_TEAM_FILTERS)} />
           <div className="form-row">
             <div className="field">
               <label htmlFor="e-role">Função</label>
