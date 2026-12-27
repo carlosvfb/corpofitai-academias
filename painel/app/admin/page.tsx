@@ -90,7 +90,7 @@ export default function AdminAcademias() {
                   {Object.keys(GYM_STATUS).filter(s => s !== g.status).map(s => (
                     <button key={s} className="btn btn-sm" onClick={() => setStatus(g, s)}>{GYM_STATUS[s]}</button>
                   ))}
-                  <Link className="btn btn-sm btn-primary" style={{ display: 'inline-grid', placeItems: 'center' }} href={`/academias/${g.slug}`}>Abrir painel</Link>
+                  <Link className="btn btn-sm btn-primary" href={`/academias/${g.slug}`}>Abrir painel</Link>
                 </div>
                 <BrandCell
                   key={`brand-${g.id}-${g.logoUrl || ""}`} gym={g}

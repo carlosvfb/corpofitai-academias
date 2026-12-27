@@ -16,7 +16,7 @@ export default async function MinhasAcademias() {
       <header className="page-head">
         <div><p className="eyebrow">Olá, {me.user.name}</p><h1 className="display">Suas academias</h1></div>
         <div style={{ display: 'flex', gap: 10 }}>
-          {me.user.admin && <Link className="btn btn-sm" style={{ display: 'inline-grid', placeItems: 'center' }} href="/admin">Central</Link>}
+          {me.user.admin && <Link className="btn btn-sm" href="/admin">Central</Link>}
           <LogoutButton to="/login/academias" />
         </div>
       </header>

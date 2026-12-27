@@ -94,7 +94,7 @@ export default function Contrato() {
             </div>
           )}
           {contract && <p className="muted" style={{ marginTop: 10 }}>Versão {contract.version}, de {when(contract.updatedAt)}.</p>}
-          {contract && <Link className="btn" style={{ marginTop: 10 }} href={`/academias/${slug}/contrato/imprimir`}>Imprimir contrato</Link>}
+          {contract && <Link className="btn" style={{ marginTop: 10, alignSelf: 'flex-start' }} href={`/academias/${slug}/contrato/imprimir`}>Imprimir contrato</Link>}
         </section>
         <section className="card" aria-labelledby="aceites">
           <h2 id="aceites" className="display">Aceites</h2>
