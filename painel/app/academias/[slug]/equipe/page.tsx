@@ -15,6 +15,7 @@ import { EMPTY_TEAM_FILTERS, filterTeam, teamRows, type TeamFilters } from '@/li
 const ROLE_HINT: Record<string, string> = {
   reception: 'Entra pelo painel (Primeiro acesso em /login/academias): cadastra alunos e o cartão da mensalidade, troca planos, acompanha as mensalidades e libera a catraca. Não registra pagamento à mão nem ativa aluno.',
   professor: 'Trabalha pelo app: vê todos os alunos da academia, monta e edita os treinos e as rotinas de cada um, com a biblioteca de exercícios. Não entra no painel e não é cadastrado como aluno.',
+  maintenance: 'Entra pelo painel (Primeiro acesso em /login/academias) e só vê os aparelhos: marca o que está em manutenção ou fora de uso, com motivo e previsão de volta, e resolve os problemas que os alunos avisam pelo app. Não vê alunos nem pagamentos.',
   manager: 'Tudo da recepção, mais a equipe, os planos e os equipamentos.'
 }
 
@@ -31,7 +32,7 @@ export default function Equipe() {
   const [filters, setFilters] = useState<TeamFilters>(EMPTY_TEAM_FILTERS)
   const [page, setPage] = useState(1)
 
-  const canRemove = (r: string) => isAdmin || (role === 'manager' && (r === 'reception' || r === 'professor'))
+  const canRemove = (r: string) => isAdmin || (role === 'manager' && (r === 'reception' || r === 'professor' || r === 'maintenance'))
   const invites = data?.invites || []
   const empty = data && data.staff.length === 0 && invites.length === 0
   const rows = teamRows(data?.staff || [], invites)
@@ -82,6 +83,7 @@ export default function Equipe() {
                 <option value="manager">Gerente</option>
                 <option value="reception">Recepção</option>
                 <option value="professor">Professor</option>
+                <option value="maintenance">Manutenção</option>
               </select>
             </div>
             <div className="field">
@@ -123,12 +125,13 @@ export default function Equipe() {
                 <select id="s-role" className="select" value={newRole} onChange={e => setNewRole(e.target.value)}>
                   <option value="professor">Professor</option>
                   <option value="reception">Recepção</option>
+                  <option value="maintenance">Manutenção</option>
                   {isAdmin && <option value="manager">Gerente</option>}
                 </select>
                 <p className="hint">{ROLE_HINT[newRole]}</p>
               </div>
               <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Salvando…' : 'Adicionar à equipe'}</button>
-              <p className="hint">Se a pessoa ainda não tem conta, fica um convite: recepção e gerente fazem o primeiro acesso no painel (/login/academias), o professor no app da academia, sempre com esse e-mail.</p>
+              <p className="hint">Se a pessoa ainda não tem conta, fica um convite: recepção, manutenção e gerente fazem o primeiro acesso no painel (/login/academias), o professor no app da academia, sempre com esse e-mail.</p>
             </form>
           </section>
         )}

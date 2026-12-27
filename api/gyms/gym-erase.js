@@ -17,7 +17,7 @@
  *   contas dos alunos (db.users + o estado de cada uma), quando a conta é só desta academia
  *   Vercel Blob: logo e APK (o painel apaga, pelo caminho guardado no cadastro) */
 
-export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions', 'gymSignedContracts', 'gymContractEvents'];
+export const GYM_KEYS = ['gymStudents', 'gymPayments', 'gymEntries', 'gymPlans', 'gymEquipment', 'gymContractAccepts', 'gymConsents', 'gymSubscriptions', 'gymSignedContracts', 'gymContractEvents', 'gymEquipmentLog', 'gymEquipmentReports'];
 // Chaves por academia que não são listas: apagadas junto, exportadas só no resumo.
 export const GYM_OBJECT_KEYS = ['gymMp'];
 

@@ -1,10 +1,13 @@
-/* Rotas dos equipamentos da academia (/api/academia/equipamentos). Toda a equipe lê e marca a
- * situação de um aparelho; só o gerente (ou admin do servidor) cadastra aparelhos novos.
- * Dados em db.gymEquipment[gymId]. */
+/* Rotas dos equipamentos da academia (/api/academia/equipamentos). Gerente, recepção e manutenção
+ * leem a lista e marcam a situação de um aparelho (com motivo, previsão e histórico); só o gerente
+ * (ou admin do servidor) cadastra, edita e exclui. Os alunos avisam problemas pelo app, e o app lê
+ * os aparelhos parados sem login (GET /api/academia/manutencao).
+ * Dados em db.gymEquipment[gymId], db.gymEquipmentLog[gymId] e db.gymEquipmentReports[gymId]. */
 import crypto from 'node:crypto';
-import { canManageGym } from './access.js';
+import { canManageGym, canMaintainGym } from './access.js';
 import { isGymManager } from './plan-routes.js';
-import { parseEquipment, addEquipment, editEquipment, removeEquipment, setEquipmentStatus, seedFromKit, numbersFromDevices, nextNumber, NUMBERABLE } from './equipment.js';
+import { parseEquipment, addEquipment, editEquipment, removeEquipment, setEquipmentStatus, parseStatusChange, publicMaintenance, seedFromKit, numbersFromDevices, nextNumber, NUMBERABLE } from './equipment.js';
+import { appendLog, historyOf, parseReport, openReportsFor, appendReport, resolveReport } from './maintenance.js';
 import { KIT_EQUIPMENT, KIT_MACHINES, KIT_GROUPS, cleanKit, kitOf } from './kit.js';
 
 export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, db, saveDb, now = Date.now }) {
@@ -12,14 +15,24 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
     const slug = new URL(req.url, 'http://x').searchParams.get('gym') || '';
     return db().gyms.find(g => g.slug === slug) || null;
   };
-  const guard = (req, res) => {
+  const guardWith = allowed => (req, res) => {
     const user = readSession(req);
     if (!user) { json(res, 401, { error: 'not signed in' }); return null; }
     const gym = gymFor(req);
     if (!gym) { json(res, 404, { error: 'academia não encontrada', code: 'not-found' }); return null; }
-    if (!canManageGym({ user, gym, isAdmin })) { json(res, 403, { error: 'forbidden' }); return null; }
+    if (!allowed({ user, gym, isAdmin })) { json(res, 403, { error: 'forbidden' }); return null; }
     return { user, gym };
   };
+  // Gerente e recepção: cadastro, kit. Mais a manutenção: a lista, a situação, o histórico e os avisos.
+  const guard = guardWith(canManageGym);
+  const maintainGuard = guardWith(canMaintainGym);
+  const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+  const lower = s => String(s || '').trim().toLowerCase();
+  const nameOf = user => user.name || user.email || '';
+  const logOf = gymId => db().gymEquipmentLog?.[gymId] || [];
+  const reportsOf = gymId => db().gymEquipmentReports?.[gymId] || [];
+  const setLog = (gymId, rows) => { db().gymEquipmentLog = { ...(db().gymEquipmentLog || {}), [gymId]: rows }; };
+  const setReports = (gymId, rows) => { db().gymEquipmentReports = { ...(db().gymEquipmentReports || {}), [gymId]: rows }; };
   const list = gymId => db().gymEquipment?.[gymId] || [];
   const newId = () => 'eq_' + crypto.randomBytes(6).toString('hex');
   const gymById = id => db().gyms.find(g => g.id === id);
@@ -48,7 +61,7 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
 
   return {
     'GET /api/academia/equipamentos': async (req, res) => {
-      const ctx = guard(req, res);
+      const ctx = maintainGuard(req, res);
       if (!ctx) return;
       json(res, 200, { equipment: seededList(ctx.gym), kinds: NUMBERABLE.map(({ id, label, group }) => ({ id, label, group })), nextNumber: nextNumber(list(ctx.gym.id)) });
     },
@@ -68,14 +81,83 @@ export function equipmentRoutes({ json, readBody, readSession, isAdmin, audit, d
     },
 
     'POST /api/academia/equipamentos/situacao': async (req, res) => {
-      const ctx = guard(req, res);
+      const ctx = maintainGuard(req, res);
       if (!ctx) return;
       const body = await readBody(req) || {};
-      try {
-        saveList(ctx.gym.id, setEquipmentStatus(list(ctx.gym.id), body.id, body.status));
-        audit(req, 'academia.equipamento.situacao', { user: ctx.user, msg: `${ctx.gym.slug}: ${body.id} -> ${body.status}` });
-        json(res, 200, { ok: true });
-      } catch (err) { json(res, err.code === 'not-found' ? 404 : 400, { error: err.message, code: err.code }); }
+      const parsed = parseStatusChange(body);
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      const before = list(ctx.gym.id).find(e => e.id === body.id);
+      if (!before) return json(res, 404, { error: 'aparelho não encontrado', code: 'not-found' });
+      const { status, note, eta } = parsed.value;
+      // Mesma situação, mesmo motivo e mesma previsão: nada mudou, nada entra no histórico.
+      if (before.status === status && (before.statusNote || '') === (status === 'OK' ? '' : note) && (before.statusEta || '') === eta) return json(res, 200, { ok: true, unchanged: true });
+      saveList(ctx.gym.id, setEquipmentStatus(list(ctx.gym.id), body.id, status, { note, eta, at: now(), by: ctx.user.id }));
+      setLog(ctx.gym.id, appendLog(logOf(ctx.gym.id), { id: 'ml_' + crypto.randomBytes(6).toString('hex'), at: now(), deviceId: before.id, number: before.number || '', name: before.name, from: before.status, to: status, note, eta, by: ctx.user.id, byName: nameOf(ctx.user) }));
+      saveDb();
+      audit(req, 'academia.equipamento.situacao', { user: ctx.user, msg: `${ctx.gym.slug}: ${before.number || before.id} ${before.status} -> ${status}` });
+      json(res, 200, { ok: true });
+    },
+
+    // O histórico de um aparelho: quem mudou a situação, quando, de quê para quê, por quê.
+    'GET /api/academia/equipamentos/historico': async (req, res) => {
+      const ctx = maintainGuard(req, res);
+      if (!ctx) return;
+      const id = new URL(req.url, 'http://x').searchParams.get('id') || '';
+      json(res, 200, { history: historyOf(logOf(ctx.gym.id), id).slice(0, 100) });
+    },
+
+    // Os problemas que os alunos avisaram pelo app: abertos primeiro, depois os 50 últimos resolvidos.
+    'GET /api/academia/equipamentos/avisos': async (req, res) => {
+      const ctx = maintainGuard(req, res);
+      if (!ctx) return;
+      const all = reportsOf(ctx.gym.id);
+      const resolved = all.filter(r => r.status !== 'open').slice(-50).reverse();
+      json(res, 200, { reports: [...openReportsFor(all).reverse(), ...resolved] });
+    },
+
+    'POST /api/academia/equipamentos/avisos/resolver': async (req, res) => {
+      const ctx = maintainGuard(req, res);
+      if (!ctx) return;
+      const body = await readBody(req) || {};
+      const next = resolveReport(reportsOf(ctx.gym.id), String(body.id || ''), { at: now(), by: ctx.user.id, answer: body.answer });
+      if (!next) return json(res, 404, { error: 'aviso não encontrado', code: 'not-found' });
+      setReports(ctx.gym.id, next);
+      saveDb();
+      audit(req, 'academia.equipamento.aviso.resolver', { user: ctx.user, msg: `${ctx.gym.slug}: ${body.id}` });
+      json(res, 200, { ok: true });
+    },
+
+    // O app lê, sem login, os aparelhos numerados parados (sem o motivo interno). Academia pausada: 404.
+    'GET /api/academia/manutencao': async (req, res) => {
+      const slug = new URL(req.url, 'http://x').searchParams.get('slug') || '';
+      const gym = SLUG.test(slug) ? db().gyms.find(g => g.slug === slug && g.status !== 'paused') : null;
+      if (!gym) return json(res, 404, { error: 'academia não encontrada' });
+      json(res, 200, { down: publicMaintenance(list(gym.id)), at: now() });
+    },
+
+    // O aluno (ou alguém da equipe) avisa um problema num aparelho pelo app. Um aviso aberto por
+    // pessoa e aparelho: avisar de novo não empilha.
+    'POST /api/academia/aparelho/avisar': async (req, res) => {
+      const user = readSession(req);
+      if (!user) return json(res, 401, { error: 'not signed in' });
+      const gym = gymFor(req);
+      if (!gym || gym.status === 'paused') return json(res, 404, { error: 'academia não encontrada', code: 'not-found' });
+      const student = (db().gymStudents?.[gym.id] || []).find(s => s.status !== 'CANCELLED' && lower(s.email) && lower(s.email) === lower(user.email));
+      if (!student && !canMaintainGym({ user, gym, isAdmin }) && !(gym.staff || []).some(s => s.userId === user.id)) return json(res, 403, { error: 'só quem treina ou trabalha na academia avisa', code: 'forbidden' });
+      const parsed = parseReport(await readBody(req) || {});
+      if (!parsed.ok) return json(res, 400, { error: parsed.error, code: parsed.code });
+      const { number, text } = parsed.value;
+      const reports = reportsOf(gym.id);
+      if (openReportsFor(reports).some(r => r.userId === user.id && r.number === number)) return json(res, 200, { ok: true, already: true });
+      const device = list(gym.id).find(e => e.number === number) || null;
+      const report = {
+        id: 'mr_' + crypto.randomBytes(6).toString('hex'), at: now(), number, deviceId: device?.id || '', deviceName: device?.name || '',
+        text, userId: user.id, studentId: student?.id || '', studentName: student?.name || nameOf(user), status: 'open'
+      };
+      setReports(gym.id, appendReport(reports, report));
+      saveDb();
+      audit(req, 'academia.equipamento.aviso', { user, msg: `${gym.slug}: ${number}` });
+      json(res, 200, { ok: true });
     },
 
     // O que a academia tem (kit.js): a lista para marcar e o que já está marcado. Toda a equipe lê.

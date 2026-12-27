@@ -37,7 +37,7 @@ export const ENTRY_REASON: Record<string, string> = {
   'reused-qr': 'Este QR já foi usado'
 }
 
-export const ROLE: Record<string, string> = { admin: 'Administrador', manager: 'Gerente', reception: 'Recepção', professor: 'Professor' }
+export const ROLE: Record<string, string> = { admin: 'Administrador', manager: 'Gerente', reception: 'Recepção', professor: 'Professor', maintenance: 'Manutenção' }
 
 export const GYM_STATUS: Record<string, string> = { draft: 'Rascunho', active: 'Ativa', paused: 'Pausada' }
 

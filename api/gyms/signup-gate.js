@@ -14,10 +14,10 @@ export function gymSignupAllowed(db, gymSlug, email, normalizeEmail) {
 
 /**
  * Primeiro acesso pelo painel (/login/academias): só cria conta quem uma academia não pausada
- * convidou para a equipe com uma função de painel (gerente ou recepção) e ainda não tinha conta.
+ * convidou para a equipe com uma função de painel (gerente, recepção ou manutenção) e ainda não tinha conta.
  * O professor faz o primeiro acesso pelo app da academia.
  */
-export function panelSignupAllowed(db, email, normalizeEmail, panelRoles = ['manager', 'reception']) {
+export function panelSignupAllowed(db, email, normalizeEmail, panelRoles = ['manager', 'reception', 'maintenance']) {
   if (!email) return false;
   return (db?.gyms || []).some(g => g.status !== 'paused'
     && (g.staffInvites || []).some(i => panelRoles.includes(i.role) && normalizeEmail(i.email || '') === email));

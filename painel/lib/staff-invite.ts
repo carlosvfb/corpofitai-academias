@@ -1,6 +1,7 @@
-// Onde cada função da equipe faz o primeiro acesso: recepção e gerente no painel, professor no app.
+// Onde cada função da equipe faz o primeiro acesso: gerente, recepção e manutenção no painel,
+// professor no app.
 
-const PANEL_ROLES = ['manager', 'reception']
+const PANEL_ROLES = ['manager', 'reception', 'maintenance']
 
 export const firstAccessInPanel = (role: string) => PANEL_ROLES.includes(role)
 

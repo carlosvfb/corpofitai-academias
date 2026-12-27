@@ -60,10 +60,44 @@ export function removeEquipment(list, id) {
   return list.filter(e => e.id !== id);
 }
 
-export function setEquipmentStatus(list, id, status) {
+const NOTE_MAX = 300;
+const ETA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** O que a manutenção manda ao mudar a situação: o motivo (interno) e a previsão de volta. Ao voltar
+ *  para Funcionando não há previsão. */
+export function parseStatusChange(input) {
+  const status = input?.status;
+  if (!STATUSES.includes(status)) return fail('status', 'situação inválida');
+  const note = typeof input?.note === 'string' ? input.note.trim() : '';
+  if (note.length > NOTE_MAX) return fail('note', `o motivo pode ter até ${NOTE_MAX} letras`);
+  const eta = status === 'OK' ? '' : (typeof input?.eta === 'string' ? input.eta.trim() : '');
+  if (eta && (!ETA_RE.test(eta) || !Number.isFinite(Date.parse(eta)))) return fail('eta', 'a previsão precisa ser uma data');
+  return { ok: true, value: { status, note, eta } };
+}
+
+/** Muda a situação. Fora de Funcionando o aparelho guarda o motivo e a previsão; ao voltar, perde os dois. */
+export function setEquipmentStatus(list, id, status, { note = '', eta = '', at, by } = {}) {
   if (!STATUSES.includes(status)) throw err('status', 'situação inválida');
   if (!list.some(e => e.id === id)) throw err('not-found', 'aparelho não encontrado');
-  return list.map(e => (e.id === id ? { ...e, status } : e));
+  return list.map(e => {
+    if (e.id !== id) return e;
+    const { statusNote: _n, statusEta: _e, statusAt: _a, statusBy: _b, ...rest } = e;
+    return {
+      ...rest, status,
+      ...(status !== 'OK' && note ? { statusNote: note } : {}),
+      ...(status !== 'OK' && eta ? { statusEta: eta } : {}),
+      ...(at !== undefined ? { statusAt: at } : {}),
+      ...(by ? { statusBy: by } : {})
+    };
+  });
+}
+
+/** O que o app recebe (sem login): os aparelhos numerados parados, sem o motivo interno. */
+export function publicMaintenance(list) {
+  return (Array.isArray(list) ? list : [])
+    .filter(e => e.status !== 'OK' && e.number && e.kind)
+    .sort((a, b) => byNumber(a.number, b.number))
+    .map(e => ({ number: e.number, name: e.name, kind: e.kind, status: e.status, eta: e.statusEta || '', since: e.statusAt || 0 }));
 }
 
 /** O próximo número livre (maior número inteiro + 1). */

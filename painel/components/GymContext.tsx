@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { call, gymQuery } from '@/lib/client.ts'
 
-export type GymInfo = { id: string; slug: string; name: string; role: string; logoUrl?: string }
+export type GymInfo = { id: string; slug: string; name: string; role: string; logoUrl?: string; brand?: { primary?: string; accent?: string } }
 
 const Ctx = createContext<GymInfo | null>(null)
 

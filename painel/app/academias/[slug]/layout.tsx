@@ -6,6 +6,7 @@ import { brandOr, inkFor } from '@/lib/color.ts'
 import SideNav from '@/components/SideNav.tsx'
 import LogoutButton from '@/components/LogoutButton.tsx'
 import { GymProvider } from '@/components/GymContext.tsx'
+import RoleGate from '@/components/RoleGate.tsx'
 
 export default async function GymLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params
@@ -16,13 +17,15 @@ export default async function GymLayout({ children, params }: { children: React.
 
   const brand = brandOr(gym.brand?.primary, '#d4ff3a')
   const base = `/academias/${gym.slug}`
-  const items = [
+  // A manutenção só cuida dos aparelhos: o menu dela tem uma tela, e RoleGate a leva para lá.
+  const items = gym.role === 'maintenance' ? [{ href: `${base}/manutencao`, label: 'Manutenção' }] : [
     { href: base, label: 'Visão geral' },
     { href: `${base}/alunos`, label: 'Alunos' },
     { href: `${base}/mensalidades`, label: 'Mensalidades' },
     { href: `${base}/catraca`, label: 'Catraca' },
     { href: `${base}/planos`, label: 'Planos' },
     { href: `${base}/equipamentos`, label: 'Equipamentos' },
+    { href: `${base}/manutencao`, label: 'Manutenção' },
     { href: `${base}/contrato`, label: 'Contrato' },
     // A equipe é coisa do gerente: a recepção não vê nem convida ninguém.
     ...(gym.role === 'reception' ? [] : [{ href: `${base}/equipe`, label: 'Equipe' }])
@@ -44,7 +47,7 @@ export default async function GymLayout({ children, params }: { children: React.
         </div>
       </aside>
       <main className="main">
-        <GymProvider value={{ id: gym.id, slug: gym.slug, name: gym.name, role: gym.role, logoUrl: gym.logoUrl || '' }}>{children}</GymProvider>
+        <GymProvider value={{ id: gym.id, slug: gym.slug, name: gym.name, role: gym.role, logoUrl: gym.logoUrl || '', brand: { primary: gym.brand?.primary, accent: gym.brand?.accent } }}><RoleGate role={gym.role} home={`${base}/manutencao`}>{children}</RoleGate></GymProvider>
       </main>
     </div>
   )

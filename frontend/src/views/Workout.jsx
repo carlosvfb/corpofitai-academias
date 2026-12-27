@@ -53,6 +53,8 @@ import LiveHeartRate from '../components/LiveHeartRate.jsx'
 import LinkSign, { showLinkSign } from '../components/LinkSign.jsx'
 import LiveCard from '../components/LiveCard.jsx'
 import Icon from '../components/Icon.jsx'
+import MaintenanceNotice from '../components/MaintenanceNotice.jsx'
+import { machineReportSheet } from '../components/MachineReportSheet.jsx'
 import { Button, Check, NumberField } from '../components/ui.jsx'
 import { defaultIncrement, weightIncrement, stepWeight } from '../lib/progression.js'
 import { progressionGuidance } from '../lib/progression-copy.js'
@@ -363,7 +365,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // An exercise kept per gym (#988): which gym (and brand) its numbers come from today.
   const splitTag = splitLabel(S, entry.id, S.active?.gym?.name)
   // Gym apps: the numbered machine to use (the label the gym stuck on it), from the panel.
-  const machineTag = machineNumberLabel(machineNumbersOf(ex, appBrand()), appBrand()?.kit?.names)
+  const machineNums = machineNumbersOf(ex, appBrand())
+  const machineTag = machineNumberLabel(machineNums, appBrand()?.kit?.names)
   // Only worth surfacing while there is still work left: once the exercise is finished, a note
   // telling you what to do in it is behind you, and the block is already long.
   const pinnedNote = entry.sets.some(s => !s.done) ? pinnedNoteFor(S, entry.id) : null
@@ -1017,6 +1020,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       {(ex.tg || ex.bp) && <span className="tag">{t(MUSCLE_NAME[ex.tg] || ex.tg || ex.bp)}</span>}
       {ex.eq && <span className="tag">{t(ex.eq)}</span>}
       {machineTag && <span className="tag acc nocap"><Icon name="mapPin" />{machineTag}</span>}
+      {/* Gym apps: tell maintenance this machine has a problem (components/MachineReportSheet.jsx). */}
+      {machineTag && !editing && <button type="button" className="tag nocap" onClick={() => machineReportSheet(machineNums, appBrand()?.kit?.names)}><Icon name="wrench" />Avisar problema</button>}
       {best > 0 && <span className="tag nocap">{t('Best:')} {fmtWeight(best, S.unit)}</span>}
       {splitTag && <span className="tag nocap"><Icon name="mapPin" />{splitTag}</span>}
     </div>
@@ -1024,6 +1029,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
         own line and its own icon: the plan's instruction (cfg.note, from the routine), the
         standing fact about the movement (exNotes), and the message you pinned to yourself last
         session. Today's own note is edited through the button in the header and shown last. */}
+    {/* Gym apps: this exercise's machine is stopped; a working one, or exercises that do without it. */}
+    {!editing && <MaintenanceNotice ex={ex} onSwapTo={onSwapBackup} onSwapPick={onSwap} busy={busy} />}
     {cfg.note && <div className="exnote">{cfg.note}</div>}
     {standingNote && <div className="exnote"><Icon name="info" style={{ fontSize: 'var(--fs-footnote)', marginInlineEnd: 5, verticalAlign: '-2px' }} />{standingNote}</div>}
     {gymNote && <div className="exnote gym-pin" title={t('Pinned at {0}', gymNote.gym.name || t('My gym'))}><Icon name="mapPin" style={{ fontSize: 'var(--fs-footnote)', marginInlineEnd: 5, verticalAlign: '-2px' }} />{gymNote.text}</div>}
